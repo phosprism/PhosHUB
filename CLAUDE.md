@@ -38,7 +38,7 @@ src/
     perm.ts            権限の判定
     dates.ts           日本時間の日付計算
   services/          D1 をまたぐ処理(操作ログ、通知、アクションアイテムのタスク化など)
-  routes/            画面ごとのハンドラ(releases.tsx, commissions.tsx, ...)
+  routes/            画面ごとのハンドラ(releases.tsx, commissions.tsx, ...)。helpers.tsx はフォームの読み取りや画面の返し方の共通処理
   views/             画面(JSX)。layout.tsx が共通の枠
 migrations/          D1 のスキーマ(0001_init.sql から連番)
 seeds/               ローカル用のシードデータ(SQL)

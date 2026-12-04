@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "phoshub",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "hub.phosprism.com", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "vars": {
+    // シークレットは wrangler secret put で入れる(名前は .dev.vars.example)
+    //   PHOSSSO_CLIENT_SECRET、SESSION_SECRET、ADMIN_DISCORD_IDS
+    "PHOSSSO_ISSUER": "https://sso.phosprism.com",
+    "PHOSSSO_CLIENT_ID": "",
+    "PHOSSSO_REDIRECT_URI": "https://hub.phosprism.com/auth/callback"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "phoshub",
+      "database_id": "967b1cb3-961e-4b21-9889-fc36d82d2c4e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

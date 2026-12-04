@@ -1,0 +1,13 @@
+# PhosSSO の設定。値は書かずに名前だけを置く
+# 本番: PHOSSSO_ISSUER / PHOSSSO_CLIENT_ID / PHOSSSO_REDIRECT_URI は wrangler.jsonc の vars、
+#       PHOSSSO_CLIENT_SECRET / SESSION_SECRET / ADMIN_DISCORD_IDS は `npx wrangler secret put <名前>` で登録する
+# ローカル: このファイルを .dev.vars にコピーして値を書く(コミットしない)
+PHOSSSO_ISSUER=https://sso.phosprism.com
+PHOSSSO_CLIENT_ID=
+PHOSSSO_CLIENT_SECRET=
+PHOSSSO_REDIRECT_URI=http://localhost:8787/auth/callback
+# 32バイト以上の乱数。openssl rand -base64 32 で作る
+SESSION_SECRET=
+ADMIN_DISCORD_IDS=
+# ローカルで SSO を通さずに試すときだけ dev にする。/dev/login?sub=1001&name=名前 で入れる
+AUTH_MODE=dev
