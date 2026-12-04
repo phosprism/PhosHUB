@@ -20,7 +20,7 @@ PhosSSO、Phos会計と同じ構成にする。
 | 静的ファイル | Workers Static Assets(`public/`) |
 | 認証 | PhosSSO(OpenID Connect、`oauth4webapi`)。利用者は Discord のユーザー ID(`sub`)で識別する |
 | Markdown | `markdown-it`(`html: false`)。議事録の本文を表示するときだけ使う |
-| テスト | vitest。D1 は Node 組み込みの SQLite(`node:sqlite`)に migrations を当てて置き換える |
+| テスト | vitest。D1 は Node 組み込みの SQLite(`node:sqlite`)に migrations を適用して、D1 の代わりに使う |
 
 フロントエンドのフレームワークは使わない。画面はフォームの POST とリダイレクトで動かし、JS は確認ダイアログ、締切の提案の差分表示、絞り込みの自動送信などに限る。R2 と KV は v1 では使わない(ファイルは外部ストレージの URL で持つ)。
 
@@ -52,12 +52,12 @@ docs/ui.md           画面の見た目の決まり
 ```bash
 npm install
 npm run dev                  # wrangler dev(ローカルの D1)
-npm run db:migrate:local     # ローカル D1 にマイグレーションを当てる
+npm run db:migrate:local     # ローカル D1 にマイグレーションを適用する
 npm run db:seed:local        # ローカル D1 にシードデータを入れる
 npm test                     # vitest
 npm run typecheck            # src と test の両方を tsc で確かめる
 npm run check                # typecheck と test をまとめて流す。push の前に必ず通す
-npm run db:migrate:remote    # 本番 D1 にマイグレーションを当てる
+npm run db:migrate:remote    # 本番 D1 にマイグレーションを適用する
 npm run deploy               # 本番へデプロイ(wrangler deploy)
 ```
 
@@ -72,12 +72,12 @@ npm run deploy               # 本番へデプロイ(wrangler deploy)
 | `PHOSSSO_REDIRECT_URI` | var | `https://<ドメイン>/auth/callback` |
 | `PHOSSSO_CLIENT_SECRET` | secret | PhosSSO のクライアントシークレット |
 | `SESSION_SECRET` | secret | セッション Cookie の署名鍵(32バイト以上) |
-| `ADMIN_DISCORD_IDS` | secret | 初期の管理者の Discord ID(カンマ区切り)。ここにある人は常に管理者になる |
+| `ADMIN_DISCORD_IDS` | secret | 初期の管理者の Discord ID(カンマ区切り)。ここにある人は常に管理者になる。ID はリポジトリに書かない |
 | `AUTH_MODE` | ローカルのみ | `dev` で開発用ログインを有効にする |
 
 - シークレットは `npx wrangler secret put <名前>` で登録し、ローカルでは `.dev.vars` に書く。`.dev.vars` はコミットしない(.gitignore 済み)
 - 名前の一覧は `.dev.vars.example` に値なしで置く
-- `SESSION_SECRET` か `PHOSSSO_CLIENT_ID` がないあいだは、アプリは誰も通さない
+- `SESSION_SECRET` か `PHOSSSO_CLIENT_ID` がないあいだは、誰もログインできないようにする
 
 ## コーディング規約
 
@@ -89,12 +89,19 @@ PhosSSO に合わせる。
 - SQL は必ずプレースホルダでバインドする。文字列連結で値を埋め込まない
 - 画面の出力は Hono JSX のエスケープに任せる。`dangerouslySetInnerHTML` はアイコンの SVG 定数と、`markdown-it`(`html: false`)で変換した議事録の本文だけに使う
 - POST はすべてセッションに紐づく CSRF トークンと `Origin` ヘッダーを確かめる
-- 主要データの作成・更新・削除・ステータス変更は、同じ `batch` の中で `audit_logs` に書く(`src/services/audit.ts` を通す)
+- 主要データの作成・更新・削除・ステータス変更は、同じ `batch` の中で `audit_logs` に書く(`src/services/audit.ts` の関数で書く)
 - 削除は `deleted_at` を入れる論理削除にする。一覧と検索では `deleted_at IS NULL` を必ず付ける
-- 日付は `YYYY-MM-DD`(日本時間の暦日)、日時は ISO 8601(UTC)で保存する。「今日」は必ず `src/domain/dates.ts` の日本時間の関数で求める。`new Date()` の地方時に頼らない
+- 日付は `YYYY-MM-DD`(日本時間の暦日)、日時は ISO 8601(UTC)で保存する。「今日」は必ず `src/domain/dates.ts` の日本時間の関数で求める。`new Date()` の結果を実行環境のタイムゾーンのまま使わない
 - 金額は円の整数で持つ。小数は使わない
-- 画面の文言は日本語。natural-japanese スキルの方針に従い、短く、結論を先に書く。感嘆符、絵文字、誇張した言い方は使わない
-- 画面の見た目は `docs/ui.md` と unslop スキルの方針に従う。スマホ幅(375px)でも操作できることを確かめる
+- 画面の文言は日本語で、短く、結論を先に書く。感嘆符、絵文字、誇張した言い方は使わない
+- スマホ幅(375px)でも操作できることを確かめる
+
+## 必ず通すスキル
+
+- **日本語の文章は、書くたびに natural-japanese スキル(https://github.com/coji/natural-japanese)を通す。** 対象は、画面の文言、CLAUDE.md・DESIGN.md・`docs/` の文書、コミットメッセージ、人間への報告。画面の文言はコードに散らばっているので、日本語の文字列を抜き出したテキストを作業用のディレクトリに作って lint にかける
+  - この環境には `uv` がない。スキルのスクリプトは、依存ライブラリ(`sudachipy`、`sudachidict-core`)を作業用のディレクトリに `pip install --target` で入れ、`PYTHONPATH` を通して `python3` で動かす
+- **画面の見た目は、unslop スキル(https://github.com/heydamir/unslop)を通して決める。** `docs/ui.md` はこのスキルの手順で作り、画面を足したり直したりしたら、スキルのチェックリストで確かめる
+- どちらのスキルも `~/.claude/skills/` に入っている
 
 ## Git とデプロイの運用
 
@@ -103,9 +110,9 @@ PhosSSO に合わせる。
 - **push の前に必ず `npm run check`(型チェックとテスト)を通す。失敗したら push しない**
 - デプロイは、push のあとに Claude が `npm run deploy`(`wrangler deploy`)で行う。Workers Builds(Git 連携)は使わない
 - 順番は「`npm run check` → コミット → push → 本番 D1 のマイグレーション(`npm run db:migrate:remote`)→ `npm run deploy`」
-- D1 のマイグレーションは、デプロイの前に本番へ当てる
-  - 破壊的な変更(列やテーブルの削除、型の変更、データを書き換える UPDATE / DELETE)を含むときは、当てる前に必ず人間に確認する。確認の前に `npx wrangler d1 time-travel info phoshub` で戻せる時点を記録する
-  - 本番に当てたマイグレーションのファイルは書き換えない。直すときは新しい番号のファイルを足す
+- D1 のマイグレーションは、デプロイの前に本番へ適用する
+  - 破壊的な変更(列やテーブルの削除、型の変更、データを書き換える UPDATE / DELETE)を含むときは、適用する前に必ず人間に確認する。確認の前に `npx wrangler d1 time-travel info phoshub` で戻せる時点を記録する
+  - 本番に適用したマイグレーションのファイルは書き換えない。直すときは新しい番号のファイルを追加する
 - APIキー、PhosSSO のクライアントシークレットなどの秘密情報はコミットしない
 - push やデプロイに失敗したら、強制 push や履歴の書き換えで解決しない。エラーの内容を人間に報告する
 - リポジトリは公開(public)なので、実在のメンバーや取引先の名前、金額をシードデータやテストに書かない。架空の値を使う
