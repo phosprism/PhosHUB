@@ -49,7 +49,7 @@ describe("作品", () => {
 });
 
 describe("外注依頼(DESIGN.md 7.2)", () => {
-  const base: CommissionMoveInput = { from: "proposed", to: "agreed", admin: false, cancelledFrom: null, date: null, reason: "", amount: null, paidOn: null };
+  const base: CommissionMoveInput = { from: "proposed", to: "agreed", cancelledFrom: null, date: null, reason: "", amount: null, paidOn: null };
   const ok = (m: Partial<CommissionMoveInput>) => checkCommissionMove({ ...base, ...m }).ok;
 
   it("表にある順に進められる", () => {
@@ -71,23 +71,20 @@ describe("外注依頼(DESIGN.md 7.2)", () => {
     expect(ok({ from: "accepted", to: "paid" })).toBe(false);
     expect(ok({ from: "accepted", to: "paid", amount: 1000 })).toBe(false);
     expect(ok({ from: "accepted", to: "paid", amount: 0, paidOn: "2026-12-04" })).toBe(true);
-    expect(ok({ from: "accepted", to: "paid", admin: true, amount: 1000, paidOn: "2026-12-04" })).toBe(true);
     expect(commissionNext("accepted")).toEqual(["paid"]);
   });
   it("キャンセルには理由が要り、検収済と支払済からはキャンセルできない", () => {
     expect(ok({ from: "in_progress", to: "cancelled" })).toBe(false);
     expect(ok({ from: "in_progress", to: "cancelled", reason: "予定が合わない" })).toBe(true);
-    expect(ok({ from: "accepted", to: "cancelled", reason: "x", admin: true })).toBe(false);
-    expect(ok({ from: "paid", to: "cancelled", reason: "x", admin: true })).toBe(false);
+    expect(ok({ from: "accepted", to: "cancelled", reason: "x" })).toBe(false);
+    expect(ok({ from: "paid", to: "cancelled", reason: "x" })).toBe(false);
   });
-  it("管理者だけが1つ前に戻せ、キャンセルはキャンセルする前に戻る", () => {
-    expect(ok({ from: "agreed", to: "proposed" })).toBe(false);
-    expect(checkCommissionMove({ ...base, from: "agreed", to: "proposed", admin: true })).toEqual({ ok: true, back: true });
-    expect(ok({ from: "paid", to: "accepted", admin: true })).toBe(true);
-    expect(ok({ from: "paid", to: "delivered", admin: true })).toBe(false);
-    expect(ok({ from: "cancelled", to: "agreed", admin: true, cancelledFrom: "agreed" })).toBe(true);
-    expect(ok({ from: "cancelled", to: "proposed", admin: true, cancelledFrom: "agreed" })).toBe(false);
-    expect(ok({ from: "cancelled", to: "agreed", admin: false, cancelledFrom: "agreed" })).toBe(false);
+  it("1つ前に戻せ、キャンセルはキャンセルする前に戻る", () => {
+    expect(checkCommissionMove({ ...base, from: "agreed", to: "proposed" })).toEqual({ ok: true, back: true });
+    expect(ok({ from: "paid", to: "accepted" })).toBe(true);
+    expect(ok({ from: "paid", to: "delivered" })).toBe(false);
+    expect(ok({ from: "cancelled", to: "agreed", cancelledFrom: "agreed" })).toBe(true);
+    expect(ok({ from: "cancelled", to: "proposed", cancelledFrom: "agreed" })).toBe(false);
   });
   it("リテイクは通常の操作として扱う", () => {
     expect(checkCommissionMove({ ...base, from: "delivered", to: "in_progress" })).toEqual({ ok: true, back: false });
@@ -95,7 +92,7 @@ describe("外注依頼(DESIGN.md 7.2)", () => {
   it("遷移できる先には、キャンセル以外ボタンの文言がある", () => {
     for (const from of COMMISSION_STATUSES) for (const to of commissionNext(from)) if (to !== "cancelled") expect(COMMISSION_ACTION_LABEL[`${from}>${to}`]).toBeTruthy();
   });
-  it("キャンセルからは管理者が戻すときだけ動かせる", () => {
+  it("キャンセルする前のステータスが分からなければ戻せない", () => {
     expect(commissionPrev("cancelled", null)).toBeNull();
     expect(commissionPrev("proposed", null)).toBeNull();
   });

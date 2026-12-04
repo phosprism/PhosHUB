@@ -106,7 +106,7 @@ const COMMISSION_FLOW: Record<CommissionStatus, CommissionStatus[]> = {
   cancelled: [],
 };
 
-/** 管理者が誤操作を直すときに戻せる、1つ前のステータス */
+/** 誤操作を直すときに戻せる、1つ前のステータス */
 const COMMISSION_PREV: Partial<Record<CommissionStatus, CommissionStatus>> = {
   agreed: "proposed",
   in_progress: "agreed",
@@ -135,7 +135,7 @@ export function isSecondaryUse(s: string): s is SecondaryUse {
 export type SecondaryUse = "allowed" | "denied" | "ask" | "unknown";
 export const SECONDARY_USE_LABEL: Record<SecondaryUse, string> = { allowed: "可", denied: "不可", ask: "要相談", unknown: "未確認" };
 
-/** 管理者が戻せる先。キャンセルはキャンセルする前のステータスに戻す */
+/** 1つ前に戻すときの戻り先。キャンセルはキャンセルする前のステータスに戻す */
 export function commissionPrev(from: CommissionStatus, cancelledFrom: CommissionStatus | null): CommissionStatus | null {
   if (from === "cancelled") return cancelledFrom;
   return COMMISSION_PREV[from] ?? null;
@@ -149,7 +149,6 @@ export function commissionNext(from: CommissionStatus): CommissionStatus[] {
 export type CommissionMoveInput = {
   from: CommissionStatus;
   to: CommissionStatus;
-  admin: boolean;
   cancelledFrom: CommissionStatus | null;
   /** 納品日か検収日(delivered と accepted のとき) */
   date: string | null;
@@ -160,7 +159,7 @@ export type CommissionMoveInput = {
 
 /**
  * 外注依頼のステータスを変えてよいか(DESIGN.md 7.2)
- * back は、管理者が誤操作を直すために1つ前へ戻す操作か
+ * back は、誤操作を直すために1つ前へ戻す操作か
  */
 export function checkCommissionMove(m: CommissionMoveInput): { ok: true; back: boolean } | { ok: false; reason: string } {
   if (COMMISSION_FLOW[m.from].includes(m.to)) {
@@ -174,7 +173,6 @@ export function checkCommissionMove(m: CommissionMoveInput): { ok: true; back: b
     return { ok: true, back: false };
   }
   if (commissionPrev(m.from, m.cancelledFrom) === m.to) {
-    if (!m.admin) return { ok: false, reason: "前のステータスに戻せるのは管理者だけです。" };
     return { ok: true, back: true };
   }
   if (m.to === "cancelled" && (m.from === "accepted" || m.from === "paid")) {

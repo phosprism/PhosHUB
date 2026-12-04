@@ -222,21 +222,24 @@ describe("制作進行", () => {
 describe("管理者だけの画面", () => {
   it("メンバーは管理の画面を開けず、POST も断る", async () => {
     const m = await login("2002");
-    for (const p of ["/admin/members", "/admin/tools", "/admin/audit", "/admin/trash"]) expect((await get(m, p)).status, p).toBe(403);
-    const res = await post(m, "/admin/tools", { name: "x", url: "https://x.example.test", sort_order: "1" });
+    for (const p of ["/admin/members", "/admin/audit", "/admin/trash"]) expect((await get(m, p)).status, p).toBe(403);
+    const res = await post(m, "/admin/trash/tool/1/restore", {});
     expect(res.status).toBe(403);
-    expect(count("SELECT COUNT(*) AS n FROM tools WHERE name = 'x'")).toBe(0);
   });
 
-  it("管理者はツールを足せる", async () => {
-    const a = await login("1001");
-    await post(a, "/admin/tools", { name: "架空ツール", url: "https://tool.example.test", description: "", sort_order: "40" });
-    expect(count("SELECT COUNT(*) AS n FROM tools WHERE name = '架空ツール'")).toBe(1);
+  it("メンバーもツールを追加・削除できる", async () => {
+    const m = await login("2002");
+    expect((await get(m, "/tools")).status).toBe(200);
+    await post(m, "/tools", { name: "架空ツール", url: "https://tool.example.test", description: "", sort_order: "40" });
+    expect(count("SELECT COUNT(*) AS n FROM tools WHERE name = '架空ツール' AND deleted_at IS NULL")).toBe(1);
+    const { id } = raw.prepare("SELECT id FROM tools WHERE name = '架空ツール'").get() as { id: number };
+    await post(m, `/tools/${id}/delete`, {});
+    expect(count("SELECT COUNT(*) AS n FROM tools WHERE name = '架空ツール' AND deleted_at IS NULL")).toBe(0);
   });
 
   it("javascript: の URL はツールに登録しない", async () => {
     const a = await login("1001");
-    await post(a, "/admin/tools", { name: "悪い", url: "javascript:alert(1)", sort_order: "1" });
+    await post(a, "/tools", { name: "悪い", url: "javascript:alert(1)", sort_order: "1" });
     expect(count("SELECT COUNT(*) AS n FROM tools WHERE name = '悪い'")).toBe(0);
   });
 

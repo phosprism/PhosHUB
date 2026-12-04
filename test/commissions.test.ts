@@ -121,13 +121,13 @@ describe("外注依頼のステータス", () => {
     });
   });
 
-  it("キャンセルを戻せるのは管理者だけで、キャンセルする前のステータスに戻る", async () => {
-    const { admin, member, commissionId: id } = await setup();
+  it("メンバーもキャンセルを戻せ、キャンセルする前のステータスに戻る", async () => {
+    const { member, commissionId: id } = await setup();
     await post(member, `/commissions/${id}/status`, { status: "agreed" });
     await post(member, `/commissions/${id}/status`, { status: "cancelled", reason: "x" });
-    await post(member, `/commissions/${id}/status`, { status: "agreed" });
+    await post(member, `/commissions/${id}/status`, { status: "proposed" });
     expect(status(id)).toBe("cancelled");
-    await post(admin, `/commissions/${id}/status`, { status: "agreed" });
+    await post(member, `/commissions/${id}/status`, { status: "agreed" });
     expect(one("SELECT status, cancelled_from FROM commissions WHERE id = ?", id)).toEqual({ status: "agreed", cancelled_from: null });
   });
 });

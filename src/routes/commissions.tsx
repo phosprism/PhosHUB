@@ -382,10 +382,10 @@ app.post("/commissions/new", async (c) => {
 
 /* ---------- 詳細 ---------- */
 
-function StatusActions({ cm, admin, csrf, today }: { cm: CommissionView; admin: boolean; csrf: string; today: string }) {
+function StatusActions({ cm, csrf, today }: { cm: CommissionView; csrf: string; today: string }) {
   const action = `/commissions/${cm.id}/status`;
   const next = commissionNext(cm.status);
-  const prev = admin ? commissionPrev(cm.status, cm.cancelled_from) : null;
+  const prev = commissionPrev(cm.status, cm.cancelled_from);
   const forward = next.filter((to) => to !== "cancelled");
   return (
     <div class="status-actions">
@@ -433,7 +433,7 @@ function StatusActions({ cm, admin, csrf, today }: { cm: CommissionView; admin: 
       ) : null}
       {prev ? (
         <p class="small muted">
-          管理者は誤操作を直すために、1つ前に戻せます。
+          誤操作を直すときは、1つ前に戻せます。
           <PostButton
             action={action}
             csrf={csrf}
@@ -454,7 +454,6 @@ app.get("/commissions/:id", async (c) => {
   const history = await listAuditFor(c.env.DB, "commission", cm.id);
   const today = todayJst();
   const csrf = c.get("csrf");
-  const admin = c.get("admin");
   return render(
     c,
     cm.title,
@@ -480,7 +479,7 @@ app.get("/commissions/:id", async (c) => {
         <h2>ステータスを変える</h2>
         {cm.status === "paid" ? <p class="sub">支払いまで済んでいます。</p> : null}
         {cm.status === "cancelled" ? <p class="sub">キャンセルしました。理由: {cm.cancel_reason}</p> : null}
-        <StatusActions cm={cm} admin={admin} csrf={csrf} today={today} />
+        <StatusActions cm={cm} csrf={csrf} today={today} />
       </section>
 
       <div class="grid-2 section">
@@ -629,7 +628,7 @@ app.post("/commissions/:id/status", async (c) => {
   const date = dateOrNull(rawDate);
   if (rawDate && !date) return back(c, to_, "error", "日付の形式が正しくありません。");
   const reason = clip(f.get("reason"), 200);
-  const check = checkCommissionMove({ from: cm.status, to, admin: c.get("admin"), cancelledFrom: cm.cancelled_from, date, reason, amount: cm.amount, paidOn: cm.paid_on });
+  const check = checkCommissionMove({ from: cm.status, to, cancelledFrom: cm.cancelled_from, date, reason, amount: cm.amount, paidOn: cm.paid_on });
   if (!check.ok) return back(c, to_, "error", check.reason);
   await setCommissionStatus(c.env.DB, c.get("user").id, cm, to, { back: check.back, date, reason });
   return back(c, to_, "ok", `ステータスを「${COMMISSION_STATUS_LABEL[to]}」にしました。`);

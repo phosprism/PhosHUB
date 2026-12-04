@@ -64,11 +64,11 @@ app.get("/more", (c) => {
   const items = [
     { href: "/commissions", label: "外注依頼", icon: "briefcase" },
     { href: "/vendors", label: "取引先", icon: "contact" },
+    { href: "/tools", label: "ツール一覧", icon: "grid" },
     { href: "/me", label: "自分の設定", icon: "user" },
     ...(admin
       ? [
           { href: "/admin/members", label: "メンバー", icon: "users" },
-          { href: "/admin/tools", label: "ツール一覧", icon: "grid" },
           { href: "/admin/audit", label: "操作ログ", icon: "history" },
           { href: "/admin/trash", label: "削除したデータ", icon: "trash" },
         ]
