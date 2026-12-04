@@ -3,7 +3,7 @@
 同人音楽サークル Phos'Prism(東方アレンジ中心)のメンバー向けポータル。制作進行、外注・ゲスト、議事録と決定事項を1か所で扱い、ほかの Phos シリーズ(PhosSSO、PhosMFA、Phos会計など)への入口も兼ねる。
 
 - 利用者はサークルメンバー(数人〜十数人)だけ。外部には公開しない。外注先やゲストはログインせず、台帳に載るだけ
-- 本番: 未定(案は `https://hub.phosprism.com`)。Cloudflare Workers、Worker 名 `phoshub`
+- 本番: https://hub.phosprism.com(Cloudflare Workers、Worker 名 `phoshub`、カスタムドメイン)
 - リポジトリ: https://github.com/phosprism/PhosHUB
 - **仕様は [DESIGN.md](DESIGN.md) を正とする。** 仕様を変えたら、同じコミットで DESIGN.md も更新する。DESIGN.md と食い違うコードを書かない
 - 画面の見た目の決まりは `docs/ui.md` に置く(フェーズ1で作る)。macOS ではファイル名の大文字と小文字を区別しないので、ほかの Phos シリーズのように `design.md` という名前にはしない
@@ -85,7 +85,7 @@ PhosSSO に合わせる。
 
 - ダブルクォート、セミコロンあり、インデント2スペース。コメントは日本語で、「なぜそうするか」を書く
 - ロジック(締切の逆算、ステータス遷移、権限)は `src/domain/` の純粋関数に置き、D1 や Hono に依存させない。テストはまずここに書く
-- 権限の判定は必ずサーバー側で行う。画面でボタンを隠すだけにしない。金額を見せない利用者には、クエリの段階で金額の列を返さない
+- 権限の判定は必ずサーバー側で行う。画面でボタンを隠すだけにしない(例: 外注の支払いの項目の編集は管理者だけ)
 - SQL は必ずプレースホルダでバインドする。文字列連結で値を埋め込まない
 - 画面の出力は Hono JSX のエスケープに任せる。`dangerouslySetInnerHTML` はアイコンの SVG 定数と、`markdown-it`(`html: false`)で変換した議事録の本文だけに使う
 - POST はすべてセッションに紐づく CSRF トークンと `Origin` ヘッダーを確かめる
@@ -101,10 +101,9 @@ PhosSSO に合わせる。
 - `main` に直接コミットして push する。変更はまとまりごとにコミットし、そのたびに `origin main` へ push する
 - コミットメッセージは日本語で書く。PhosSSO と同じく、1行目に何を変えたかを文で書き(種別の接頭辞は付けない)、必要なら空行のあとに理由や補足を書く
 - **push の前に必ず `npm run check`(型チェックとテスト)を通す。失敗したら push しない**
-- デプロイの方法は未決(DESIGN.md の未決事項を参照)。決まったらここに書く
-  - (A) Cloudflare の Git 連携(Workers Builds)。main への push で自動デプロイされるので、Claude は push までを行う
-  - (B) push のあとに `npm run deploy`(`wrangler deploy`)でデプロイする
-- D1 のマイグレーションは、デプロイ(または (A) の場合は push)の前に本番へ当てる(`npm run db:migrate:remote`)
+- デプロイは、push のあとに Claude が `npm run deploy`(`wrangler deploy`)で行う。Workers Builds(Git 連携)は使わない
+- 順番は「`npm run check` → コミット → push → 本番 D1 のマイグレーション(`npm run db:migrate:remote`)→ `npm run deploy`」
+- D1 のマイグレーションは、デプロイの前に本番へ当てる
   - 破壊的な変更(列やテーブルの削除、型の変更、データを書き換える UPDATE / DELETE)を含むときは、当てる前に必ず人間に確認する。確認の前に `npx wrangler d1 time-travel info phoshub` で戻せる時点を記録する
   - 本番に当てたマイグレーションのファイルは書き換えない。直すときは新しい番号のファイルを足す
 - APIキー、PhosSSO のクライアントシークレットなどの秘密情報はコミットしない
