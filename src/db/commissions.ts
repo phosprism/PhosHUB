@@ -163,7 +163,7 @@ export async function updateCommission(db: D1Database, userId: number, before: C
   ]);
 }
 
-/** 支払いの項目を変える(管理者だけ。権限はルートで確かめる) */
+/** 支払いの項目を変える */
 export async function setPayment(db: D1Database, userId: number, before: CommissionView, p: PaymentInput) {
   const old = { amount: before.amount, payment_due_date: before.payment_due_date, paid_on: before.paid_on, memo: before.payment_memo };
   const changes = diff(old, p, ["amount", "payment_due_date", "paid_on", "memo"]);

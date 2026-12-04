@@ -141,9 +141,9 @@ export function commissionPrev(from: CommissionStatus, cancelledFrom: Commission
   return COMMISSION_PREV[from] ?? null;
 }
 
-/** 通常の操作で進める先(キャンセルを含む)。支払済は管理者だけ */
-export function commissionNext(from: CommissionStatus, admin: boolean): CommissionStatus[] {
-  return COMMISSION_FLOW[from].filter((to) => to !== "paid" || admin);
+/** 通常の操作で進める先(キャンセルを含む) */
+export function commissionNext(from: CommissionStatus): CommissionStatus[] {
+  return COMMISSION_FLOW[from];
 }
 
 export type CommissionMoveInput = {
@@ -165,7 +165,6 @@ export type CommissionMoveInput = {
 export function checkCommissionMove(m: CommissionMoveInput): { ok: true; back: boolean } | { ok: false; reason: string } {
   if (COMMISSION_FLOW[m.from].includes(m.to)) {
     if (m.to === "paid") {
-      if (!m.admin) return { ok: false, reason: "支払済にできるのは管理者だけです。" };
       if (m.amount === null || !m.paidOn) return { ok: false, reason: "支払済にする前に、金額と支払日を入れてください。" };
     }
     if ((m.to === "delivered" || m.to === "accepted") && !m.date) {

@@ -285,7 +285,7 @@ function CommissionForm({ action, csrf, cm, opts, submit }: { action: string; cs
         <span>納品物の URL</span>
         <input type="url" name="deliverable_url" value={cm.deliverable_url ?? ""} maxlength={500} placeholder="https://" />
       </label>
-      <p class="small muted">金額と支払いの日付は、作成したあとに依頼の画面で管理者が入れます。</p>
+      <p class="small muted">金額と支払いの日付は、作成したあとに依頼の画面で入れます。</p>
       <div>
         <button type="submit" class="btn btn-primary">
           {submit}
@@ -384,7 +384,7 @@ app.post("/commissions/new", async (c) => {
 
 function StatusActions({ cm, admin, csrf, today }: { cm: CommissionView; admin: boolean; csrf: string; today: string }) {
   const action = `/commissions/${cm.id}/status`;
-  const next = commissionNext(cm.status, admin);
+  const next = commissionNext(cm.status);
   const prev = admin ? commissionPrev(cm.status, cm.cancelled_from) : null;
   const forward = next.filter((to) => to !== "cancelled");
   return (
@@ -480,7 +480,6 @@ app.get("/commissions/:id", async (c) => {
         <h2>ステータスを変える</h2>
         {cm.status === "paid" ? <p class="sub">支払いまで済んでいます。</p> : null}
         {cm.status === "cancelled" ? <p class="sub">キャンセルしました。理由: {cm.cancel_reason}</p> : null}
-        {cm.status === "accepted" && !admin ? <p class="sub">支払いが済んだら、管理者が支払済にします。</p> : null}
         <StatusActions cm={cm} admin={admin} csrf={csrf} today={today} />
       </section>
 
@@ -534,55 +533,33 @@ app.get("/commissions/:id", async (c) => {
 
       <section class="section">
         <h2>支払い</h2>
-        {admin ? (
-          <form method="post" action={`/commissions/${cm.id}/payment`} class="form card card-body">
-            <Csrf token={csrf} />
-            <div class="row">
-              <label class="field">
-                <span>金額(円、税込の総額)</span>
-                <input type="number" name="amount" min="0" max="100000000" step="1" value={cm.amount !== null ? String(cm.amount) : ""} />
-              </label>
-              <label class="field">
-                <span>支払予定日</span>
-                <input type="date" name="payment_due_date" value={cm.payment_due_date ?? ""} />
-              </label>
-              <label class="field">
-                <span>支払日</span>
-                <input type="date" name="paid_on" value={cm.paid_on ?? ""} />
-              </label>
-            </div>
+        <form method="post" action={`/commissions/${cm.id}/payment`} class="form card card-body">
+          <Csrf token={csrf} />
+          <div class="row">
             <label class="field">
-              <span>支払いのメモ</span>
-              <textarea name="memo">{cm.payment_memo}</textarea>
-              <span class="hint">振込先の情報は書かないでください。</span>
+              <span>金額(円、税込の総額)</span>
+              <input type="number" name="amount" min="0" max="100000000" step="1" value={cm.amount !== null ? String(cm.amount) : ""} />
             </label>
-            <div>
-              <button type="submit" class="btn btn-primary">
-                支払いを保存する
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div class="card card-body">
-            <dl class="props">
-              <dt>金額</dt>
-              <dd>
-                <Yen amount={cm.amount} />
-              </dd>
-              <dt>支払予定日</dt>
-              <dd class="mono">{cm.payment_due_date ? formatLong(cm.payment_due_date) : <span class="muted">未定</span>}</dd>
-              <dt>支払日</dt>
-              <dd class="mono">{cm.paid_on ? formatLong(cm.paid_on) : <span class="muted">なし</span>}</dd>
-              {cm.payment_memo ? (
-                <>
-                  <dt>メモ</dt>
-                  <dd style="white-space:pre-wrap">{cm.payment_memo}</dd>
-                </>
-              ) : null}
-            </dl>
-            <p class="small muted">支払いの項目は、管理者だけが変更できます。</p>
+            <label class="field">
+              <span>支払予定日</span>
+              <input type="date" name="payment_due_date" value={cm.payment_due_date ?? ""} />
+            </label>
+            <label class="field">
+              <span>支払日</span>
+              <input type="date" name="paid_on" value={cm.paid_on ?? ""} />
+            </label>
           </div>
-        )}
+          <label class="field">
+            <span>支払いのメモ</span>
+            <textarea name="memo">{cm.payment_memo}</textarea>
+            <span class="hint">振込先の情報は書かないでください。</span>
+          </label>
+          <div>
+            <button type="submit" class="btn btn-primary">
+              支払いを保存する
+            </button>
+          </div>
+        </form>
       </section>
 
       <section class="section">
@@ -659,8 +636,6 @@ app.post("/commissions/:id/status", async (c) => {
 });
 
 app.post("/commissions/:id/payment", async (c) => {
-  // 支払いの項目は管理者だけ(DESIGN.md 2 章)。画面で隠すだけでなく、ここで断る
-  if (!c.get("admin")) return c.html(<p>支払いの項目は管理者だけが変更できます。</p>, 403);
   const cm = await loadCommission(c);
   if (!cm) return notFound(c);
   const f = await readForm(c);

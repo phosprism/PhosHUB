@@ -67,13 +67,12 @@ describe("外注依頼(DESIGN.md 7.2)", () => {
     expect(ok({ from: "in_progress", to: "delivered" })).toBe(false);
     expect(ok({ from: "delivered", to: "accepted" })).toBe(false);
   });
-  it("支払済は管理者だけで、金額と支払日が要る", () => {
-    expect(ok({ from: "accepted", to: "paid", amount: 1000, paidOn: "2026-12-04" })).toBe(false);
-    expect(ok({ from: "accepted", to: "paid", admin: true })).toBe(false);
-    expect(ok({ from: "accepted", to: "paid", admin: true, amount: 1000 })).toBe(false);
-    expect(ok({ from: "accepted", to: "paid", admin: true, amount: 0, paidOn: "2026-12-04" })).toBe(true);
-    expect(commissionNext("accepted", false)).toEqual([]);
-    expect(commissionNext("accepted", true)).toEqual(["paid"]);
+  it("支払済はメンバーもできるが、金額と支払日が要る", () => {
+    expect(ok({ from: "accepted", to: "paid" })).toBe(false);
+    expect(ok({ from: "accepted", to: "paid", amount: 1000 })).toBe(false);
+    expect(ok({ from: "accepted", to: "paid", amount: 0, paidOn: "2026-12-04" })).toBe(true);
+    expect(ok({ from: "accepted", to: "paid", admin: true, amount: 1000, paidOn: "2026-12-04" })).toBe(true);
+    expect(commissionNext("accepted")).toEqual(["paid"]);
   });
   it("キャンセルには理由が要り、検収済と支払済からはキャンセルできない", () => {
     expect(ok({ from: "in_progress", to: "cancelled" })).toBe(false);
@@ -94,7 +93,7 @@ describe("外注依頼(DESIGN.md 7.2)", () => {
     expect(checkCommissionMove({ ...base, from: "delivered", to: "in_progress" })).toEqual({ ok: true, back: false });
   });
   it("遷移できる先には、キャンセル以外ボタンの文言がある", () => {
-    for (const from of COMMISSION_STATUSES) for (const to of commissionNext(from, true)) if (to !== "cancelled") expect(COMMISSION_ACTION_LABEL[`${from}>${to}`]).toBeTruthy();
+    for (const from of COMMISSION_STATUSES) for (const to of commissionNext(from)) if (to !== "cancelled") expect(COMMISSION_ACTION_LABEL[`${from}>${to}`]).toBeTruthy();
   });
   it("キャンセルからは管理者が戻すときだけ動かせる", () => {
     expect(commissionPrev("cancelled", null)).toBeNull();

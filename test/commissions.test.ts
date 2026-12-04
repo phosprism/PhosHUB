@@ -143,21 +143,22 @@ describe("支払い", () => {
     return s;
   }
 
-  it("メンバーは支払いの項目を変えられず、画面にもフォームが出ない", async () => {
+  it("メンバーも支払いの項目を入れられ、操作ログに残る", async () => {
     const { member, commissionId: id } = await setup();
-    const res = await post(member, `/commissions/${id}/payment`, { amount: "50000", payment_due_date: "", paid_on: "", memo: "" });
-    expect(res.status).toBe(403);
-    expect(one("SELECT amount FROM commission_payments WHERE commission_id = ?", id)).toEqual({ amount: null });
     const html = await (await get(member, `/commissions/${id}`)).text();
-    expect(html).not.toContain(`/commissions/${id}/payment`);
-    expect(html).toContain("管理者だけが変更できます");
+    expect(html).toContain(`/commissions/${id}/payment`);
+    await post(member, `/commissions/${id}/payment`, { amount: "50000", payment_due_date: "2026-12-31", paid_on: "", memo: "" });
+    expect(one("SELECT amount, payment_due_date FROM commission_payments WHERE commission_id = ?", id)).toEqual({ amount: 50000, payment_due_date: "2026-12-31" });
+    expect(one("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_type = 'commission' AND entity_id = ? AND summary LIKE '%支払い%'", id)).toEqual({ n: 1 });
   });
 
-  it("メンバーは支払済にできない", async () => {
-    const { admin, member, commissionId: id } = await accepted();
-    await post(admin, `/commissions/${id}/payment`, { amount: "50000", payment_due_date: "", paid_on: "2026-12-20", memo: "" });
+  it("メンバーも、金額と支払日が入っていれば支払済にできる", async () => {
+    const { member, commissionId: id } = await accepted();
     await post(member, `/commissions/${id}/status`, { status: "paid" });
     expect(status(id)).toBe("accepted");
+    await post(member, `/commissions/${id}/payment`, { amount: "50000", payment_due_date: "", paid_on: "2026-12-20", memo: "" });
+    await post(member, `/commissions/${id}/status`, { status: "paid" });
+    expect(status(id)).toBe("paid");
   });
 
   it("管理者は、金額と支払日が入っていれば支払済にできる", async () => {
@@ -177,7 +178,7 @@ describe("支払い", () => {
   it("メンバーも金額を見られる", async () => {
     const { admin, member, commissionId: id } = await setup();
     await post(admin, `/commissions/${id}/payment`, { amount: "12345", payment_due_date: "", paid_on: "", memo: "" });
-    expect(await (await get(member, `/commissions/${id}`)).text()).toContain("12,345円");
+    expect(await (await get(member, `/commissions/${id}`)).text()).toContain('value="12345"');
     expect(await (await get(member, "/commissions")).text()).toContain("12,345円");
   });
 
