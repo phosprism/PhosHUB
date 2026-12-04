@@ -53,6 +53,8 @@ app.use("*", async (c, next) => {
       [
         "default-src 'self'",
         "style-src 'self' https://fonts.googleapis.com",
+        // 画面の JSX は幅や進み具合の棒に style 属性を使う。<style> 要素は許さず、属性だけを許す
+        "style-src-attr 'unsafe-inline'",
         "font-src https://fonts.gstatic.com",
         "img-src 'self' https://cdn.discordapp.com data:",
         "script-src 'self'",
