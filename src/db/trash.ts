@@ -2,10 +2,10 @@
 import { nowIso } from "../domain/dates";
 import { auditStmt, type EntityType } from "../services/audit";
 
-export const TRASH_TYPES = ["release", "song", "step", "task", "tool"] as const;
+export const TRASH_TYPES = ["release", "song", "step", "task", "vendor", "commission", "tool"] as const;
 export type TrashType = (typeof TRASH_TYPES)[number];
 
-export const TRASH_LABEL: Record<TrashType, string> = { release: "作品", song: "楽曲", step: "工程", task: "作品タスク", tool: "ツール" };
+export const TRASH_LABEL: Record<TrashType, string> = { release: "作品", song: "楽曲", step: "工程", task: "作品タスク", vendor: "取引先", commission: "外注依頼", tool: "ツール" };
 
 export type TrashRow = { type: TrashType; id: number; name: string; parent: string; deleted_at: string; deleted_by_name: string | null };
 
@@ -22,6 +22,10 @@ const LIST_SQL: Record<TrashType, string> = {
   task: `SELECT 'task' AS type, x.id, x.title AS name, r.title AS parent, x.deleted_at, ${BY}
     FROM tasks x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by
     WHERE x.deleted_at IS NOT NULL AND x.song_id IS NULL`,
+  vendor: `SELECT 'vendor' AS type, x.id, x.name AS name, '' AS parent, x.deleted_at, ${BY}
+    FROM vendors x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
+  commission: `SELECT 'commission' AS type, x.id, x.title AS name, v.name AS parent, x.deleted_at, ${BY}
+    FROM commissions x JOIN vendors v ON v.id = x.vendor_id LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
   tool: `SELECT 'tool' AS type, x.id, x.name AS name, '' AS parent, x.deleted_at, ${BY}
     FROM tools x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
 };
@@ -97,6 +101,12 @@ export async function restore(db: D1Database, userId: number, row: TrashRow): Pr
     }
     case "task":
       await db.batch([db.prepare("UPDATE tasks SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND song_id IS NULL").bind(id), log("task", label)]);
+      return true;
+    case "vendor":
+      await db.batch([db.prepare("UPDATE vendors SET deleted_at = NULL, deleted_by = NULL WHERE id = ?").bind(id), log("vendor", label)]);
+      return true;
+    case "commission":
+      await db.batch([db.prepare("UPDATE commissions SET deleted_at = NULL, deleted_by = NULL WHERE id = ?").bind(id), log("commission", label)]);
       return true;
     case "tool":
       await db.batch([db.prepare("UPDATE tools SET deleted_at = NULL, deleted_by = NULL WHERE id = ?").bind(id), log("tool", label)]);

@@ -17,6 +17,8 @@ import {
 } from "../db/production";
 import type { Song } from "../db/types";
 import { listActiveUsers } from "../db/users";
+import { listCommissionsFor } from "../db/commissions";
+import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
 import { back, clip, idParam, intOrNull, notFound, readForm, render, type Ctx } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
 
@@ -41,7 +43,13 @@ app.get("/songs/:id", async (c) => {
   const db = c.env.DB;
   const r = await getRelease(db, song.release_id);
   if (!r) return notFound(c);
-  const [steps, tasks, originals, credits] = await Promise.all([listSteps(db, r.id), listReleaseTasks(db, r.id), listOriginals(db, [song.id]), listCredits(db, [song.id])]);
+  const [steps, tasks, originals, credits, commissions] = await Promise.all([
+    listSteps(db, r.id),
+    listReleaseTasks(db, r.id),
+    listOriginals(db, [song.id]),
+    listCredits(db, [song.id]),
+    listCommissionsFor(db, { songId: song.id }),
+  ]);
   const mine = tasks.filter((t) => t.song_id === song.id);
   const today = todayJst();
   return render(
@@ -128,6 +136,34 @@ app.get("/songs/:id", async (c) => {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      </section>
+      <section class="section">
+        <div class="section-head">
+          <h2>外注依頼</h2>
+          <a class="small" href={`/commissions/new?song=${song.id}`}>
+            依頼を追加する
+          </a>
+        </div>
+        <div class="card">
+          {commissions.length === 0 ? (
+            <Empty text="この楽曲に紐づく外注依頼はありません。" />
+          ) : (
+            <div class="list">
+              {commissions.map((cm) => (
+                <div class="list-item">
+                  <div class="grow">
+                    <a class="title" href={`/commissions/${cm.id}`}>
+                      {cm.title}
+                    </a>
+                    <div class="meta">{cm.vendor_name}</div>
+                  </div>
+                  <Due due={cm.due_date} today={today} done={!COMMISSION_DUE_STATUSES.includes(cm.status)} />
+                  <span class="tag">{COMMISSION_STATUS_LABEL[cm.status]}</span>
+                </div>
+              ))}
             </div>
           )}
         </div>

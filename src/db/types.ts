@@ -1,4 +1,4 @@
-import type { ReleaseStatus, TaskStatus } from "../domain/status";
+import type { CommissionStatus, ReleaseStatus, SecondaryUse, TaskStatus } from "../domain/status";
 
 export type Release = {
   id: number;
@@ -82,4 +82,41 @@ export type AuditRow = {
   action: string;
   summary: string;
   changes: string | null;
+};
+
+export type Vendor = { id: number; name: string; contact: string; memo: string; updated_at: string };
+export type VendorLink = { id: number; vendor_id: number; label: string; url: string; sort_order: number };
+
+export type Commission = {
+  id: number;
+  vendor_id: number;
+  release_id: number | null;
+  song_id: number | null;
+  title: string;
+  description: string;
+  owner_id: number | null;
+  due_date: string | null;
+  status: CommissionStatus;
+  cancelled_from: CommissionStatus | null;
+  credit_text: string;
+  secondary_use: SecondaryUse;
+  rights_memo: string;
+  deliverable_url: string;
+  delivered_on: string | null;
+  accepted_on: string | null;
+  cancel_reason: string;
+  updated_at: string;
+};
+
+/** 名前と支払いを結合した外注依頼 */
+export type CommissionView = Commission & {
+  vendor_name: string;
+  release_title: string | null;
+  song_title: string | null;
+  owner_name: string | null;
+  amount: number | null;
+  payment_due_date: string | null;
+  paid_on: string | null;
+  payment_memo: string;
+  accounting_ref: string;
 };

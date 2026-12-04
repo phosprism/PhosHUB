@@ -27,6 +27,8 @@ import songs from "./routes/songs";
 import tasks from "./routes/tasks";
 import admin from "./routes/admin";
 import me from "./routes/me";
+import vendors from "./routes/vendors";
+import commissions from "./routes/commissions";
 
 const app = new Hono<AppEnv>();
 
@@ -253,6 +255,8 @@ app.route("/", songs);
 app.route("/", tasks);
 app.route("/", admin);
 app.route("/", me);
+app.route("/", vendors);
+app.route("/", commissions);
 
 app.notFound((c) =>
   c.html(

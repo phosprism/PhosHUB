@@ -266,7 +266,7 @@ app.post("/admin/tools/:id/delete", async (c) => {
 
 /* ---------- 操作ログ ---------- */
 
-const ENTITY_LABEL: Record<string, string> = { release: "作品", step: "工程", song: "楽曲", task: "タスク", tool: "ツール", member: "メンバー", vendor: "取引先" };
+const ENTITY_LABEL: Record<string, string> = { release: "作品", step: "工程", song: "楽曲", task: "タスク", tool: "ツール", member: "メンバー", vendor: "取引先", commission: "外注依頼" };
 const ACTION_LABEL: Record<string, string> = { create: "作成", update: "変更", delete: "削除", restore: "復元", status: "ステータス" };
 
 app.get("/admin/audit", async (c) => {

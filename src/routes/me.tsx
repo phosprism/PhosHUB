@@ -62,6 +62,8 @@ app.post("/me", async (c) => {
 app.get("/more", (c) => {
   const admin = c.get("admin");
   const items = [
+    { href: "/commissions", label: "外注依頼", icon: "briefcase" },
+    { href: "/vendors", label: "取引先", icon: "contact" },
     { href: "/me", label: "自分の設定", icon: "user" },
     ...(admin
       ? [

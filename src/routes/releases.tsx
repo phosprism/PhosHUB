@@ -38,6 +38,9 @@ import {
 } from "../db/production";
 import type { Release, Song, SongOriginal, Step, TaskView } from "../db/types";
 import { listActiveUsers } from "../db/users";
+import { listCommissionsFor } from "../db/commissions";
+import type { CommissionView } from "../db/types";
+import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
 import { back, clip, dateOrNull, idParam, intOrNull, notFound, readForm, render, type Ctx, type Form } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
 
@@ -342,7 +345,21 @@ function cellState(t: TaskView, today: string) {
   return `cell cell-${t.status}${s === "overdue" ? " cell-overdue" : ""}`;
 }
 
-function Matrix({ songs, steps, tasks, originals, today }: { songs: Song[]; steps: Step[]; tasks: TaskView[]; originals: SongOriginal[]; today: string }) {
+function Matrix({
+  songs,
+  steps,
+  tasks,
+  originals,
+  commissions,
+  today,
+}: {
+  songs: Song[];
+  steps: Step[];
+  tasks: TaskView[];
+  originals: SongOriginal[];
+  commissions: CommissionView[];
+  today: string;
+}) {
   const byKey = new Map(tasks.filter((t) => t.song_id !== null).map((t) => [`${t.song_id}:${t.step_id}`, t]));
   return (
     <div class="matrix-wrap">
@@ -361,6 +378,8 @@ function Matrix({ songs, steps, tasks, originals, today }: { songs: Song[]; step
         <tbody>
           {songs.map((song) => {
             const orig = originals.filter((o) => o.song_id === song.id);
+            // 合意から納品までの外注依頼の納期を、楽曲の欄に出す
+            const dues = commissions.filter((cm) => cm.song_id === song.id && COMMISSION_DUE_STATUSES.includes(cm.status));
             return (
               <tr>
                 <th class="song" scope="row">
@@ -372,6 +391,11 @@ function Matrix({ songs, steps, tasks, originals, today }: { songs: Song[]; step
                       {orig.length > 1 ? ` ほか${orig.length - 1}曲` : ""}
                     </span>
                   ) : null}
+                  {dues.map((cm) => (
+                    <a class="ext" href={`/commissions/${cm.id}`}>
+                      外注 {cm.title} <Due due={cm.due_date} today={today} done={false} rest={false} />
+                    </a>
+                  ))}
                 </th>
                 {steps.map((st) => {
                   const t = byKey.get(`${song.id}:${st.id}`);
@@ -400,7 +424,13 @@ app.get("/releases/:id", async (c) => {
   if (!r) return notFound(c);
   const db = c.env.DB;
   const today = todayJst();
-  const [steps, songs, tasks, users] = await Promise.all([listSteps(db, r.id), listSongs(db, r.id), listReleaseTasks(db, r.id), listActiveUsers(db)]);
+  const [steps, songs, tasks, users, commissions] = await Promise.all([
+    listSteps(db, r.id),
+    listSongs(db, r.id),
+    listReleaseTasks(db, r.id),
+    listActiveUsers(db),
+    listCommissionsFor(db, { releaseId: r.id }),
+  ]);
   const originals = await listOriginals(db, songs.map((s) => s.id));
   const releaseTasks = tasks.filter((t) => t.song_id === null);
   const done = tasks.filter((t) => t.status === "done").length;
@@ -484,7 +514,7 @@ app.get("/releases/:id", async (c) => {
             <Empty text="まだ楽曲がありません。下のフォームから楽曲を追加してください。" />
           </div>
         ) : (
-          <Matrix songs={songs} steps={steps} tasks={tasks} originals={originals} today={today} />
+          <Matrix songs={songs} steps={steps} tasks={tasks} originals={originals} commissions={commissions} today={today} />
         )}
         <form method="post" action={`/releases/${r.id}/songs`} class="filters" style="margin-top:16px">
           <Csrf token={csrf} />
@@ -549,6 +579,38 @@ app.get("/releases/:id", async (c) => {
             作品タスクを追加する
           </button>
         </form>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>外注依頼</h2>
+          <a class="small" href={`/commissions/new?release=${r.id}`}>
+            依頼を追加する
+          </a>
+        </div>
+        <div class="card">
+          {commissions.length === 0 ? (
+            <Empty text="この作品に紐づく外注依頼はありません。" />
+          ) : (
+            <div class="list">
+              {commissions.map((cm) => (
+                <div class="list-item">
+                  <div class="grow">
+                    <a class="title" href={`/commissions/${cm.id}`}>
+                      {cm.title}
+                    </a>
+                    <div class="meta">
+                      {cm.vendor_name}
+                      {cm.song_title ? ` / ${cm.song_title}` : ""}
+                    </div>
+                  </div>
+                  <Due due={cm.due_date} today={today} done={!COMMISSION_DUE_STATUSES.includes(cm.status)} />
+                  <span class="tag">{COMMISSION_STATUS_LABEL[cm.status]}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
     </>,
   );

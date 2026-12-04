@@ -1,5 +1,6 @@
 // タスク(一覧・詳細・更新・ステータス・締切を自動に戻す・作品タスクの削除)
 import { Hono } from "hono";
+import type { Child } from "hono/jsx";
 import type { AppEnv } from "../env";
 import { addDays, formatLong, todayJst } from "../domain/dates";
 import { startHint, suggestionFor } from "../domain/schedule";
@@ -18,6 +19,8 @@ import {
   type TaskFilter,
 } from "../db/production";
 import { listAuditFor } from "../db/audit";
+import { listCommissionDues } from "../db/commissions";
+import { COMMISSION_STATUS_LABEL } from "../domain/status";
 import type { TaskView } from "../db/types";
 import { listActiveUsers } from "../db/users";
 import { back, clip, dateOrNull, idParam, intOrNull, notFound, readForm, render, urlOrEmpty, type Ctx } from "./helpers";
@@ -45,12 +48,58 @@ app.get("/tasks", async (c) => {
   const due: TaskFilter["due"] = d === "overdue" || d === "soon" ? d : "all";
   const releaseId = intOrNull(q.release);
   const db = c.env.DB;
-  const [tasks, users, releases] = await Promise.all([
+  // 外注依頼の納期は「完了以外」と「すべて」のときだけ並べる。担当者は窓口のメンバーとして扱う
+  const withCommissions = status === "open" || status === "all";
+  const [tasks, users, releases, dues] = await Promise.all([
     listTasks(db, { assignee, releaseId, status, due, today, soonUntil: addDays(today, 7) }),
     listActiveUsers(db),
     listReleases(db, today),
+    withCommissions ? listCommissionDues(db, { ownerId: assignee, releaseId, due, today, soonUntil: addDays(today, 7) }) : Promise.resolve([]),
   ]);
-  const showAssignee = assignee !== me.id;
+  type Row = { due: string | null; key: number; node: Child };
+  const rows: Row[] = [
+    ...tasks.map((t, i) => ({
+      due: t.due_date,
+      key: i,
+      node: (
+        <div class="list-item">
+          <div class="grow">
+            <a class="title" href={`/tasks/${t.id}`}>
+              {taskLabel(t)}
+            </a>
+            <div class="meta">
+              {t.release_title}
+              {assignee !== me.id ? ` / ${t.assignee_name ?? "担当未定"}` : ""}
+            </div>
+          </div>
+          <Due due={t.due_date} today={today} done={t.status === "done"} />
+          <Status status={t.status} />
+        </div>
+      ),
+    })),
+    ...dues.map((cm, i) => ({
+      due: cm.due_date,
+      key: tasks.length + i,
+      node: (
+        <div class="list-item">
+          <div class="grow">
+            <a class="title" href={`/commissions/${cm.id}`}>
+              <span class="tag">外注</span> {cm.title}
+            </a>
+            <div class="meta">
+              {cm.vendor_name}
+              {cm.release_title ? ` / ${cm.release_title}` : ""}
+              {assignee !== me.id ? ` / 窓口 ${cm.owner_name ?? "未定"}` : ""}
+            </div>
+          </div>
+          <Due due={cm.due_date} today={today} done={false} />
+          <span class="small sub">{COMMISSION_STATUS_LABEL[cm.status]}</span>
+        </div>
+      ),
+    })),
+  ];
+  // 締切の早い順。締切のないものは後ろ
+  rows.sort((a, b) => (a.due === b.due ? a.key - b.key : a.due === null ? 1 : b.due === null ? -1 : a.due < b.due ? -1 : 1));
   return render(
     c,
     "タスク",
@@ -128,26 +177,10 @@ app.get("/tasks", async (c) => {
         </noscript>
       </form>
       <div class="card">
-        {tasks.length === 0 ? (
+        {rows.length === 0 ? (
           <Empty text="条件に合うタスクはありません。" />
         ) : (
-          <div class="list">
-            {tasks.map((t) => (
-              <div class="list-item">
-                <div class="grow">
-                  <a class="title" href={`/tasks/${t.id}`}>
-                    {taskLabel(t)}
-                  </a>
-                  <div class="meta">
-                    {t.release_title}
-                    {showAssignee ? ` / ${t.assignee_name ?? "担当未定"}` : ""}
-                  </div>
-                </div>
-                <Due due={t.due_date} today={today} done={t.status === "done"} />
-                <Status status={t.status} />
-              </div>
-            ))}
-          </div>
+          <div class="list">{rows.map((r) => r.node)}</div>
         )}
       </div>
       {tasks.length >= 500 ? <p class="small muted">先頭の500件だけを表示しています。条件で絞り込んでください。</p> : null}

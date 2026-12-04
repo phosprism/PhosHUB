@@ -1,7 +1,7 @@
 // 操作ログ(DESIGN.md 4.1)。データを変える文と同じ DB.batch に入れて、片方だけ残らないようにする
 import { nowIso } from "../domain/dates";
 
-export type EntityType = "release" | "step" | "song" | "task" | "tool" | "member" | "vendor";
+export type EntityType = "release" | "step" | "song" | "task" | "tool" | "member" | "vendor" | "commission";
 export type AuditAction = "create" | "update" | "delete" | "restore" | "status";
 
 export type AuditEntry = {
@@ -45,6 +45,6 @@ export function diff<T extends Record<string, unknown>>(before: T, after: Partia
  * D1 の batch は1つのトランザクションとして順に実行され、ほかの書き込みは割り込まない。
  * AUTOINCREMENT の ID は増える一方なので、MAX(id) が今入れた行になる
  */
-export function lastIdOf(table: "releases" | "release_steps" | "songs" | "tasks" | "tools" | "vendors"): { sql: string } {
+export function lastIdOf(table: "releases" | "release_steps" | "songs" | "tasks" | "tools" | "vendors" | "commissions"): { sql: string } {
   return { sql: `(SELECT MAX(id) FROM ${table})` };
 }

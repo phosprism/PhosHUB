@@ -57,3 +57,21 @@ UPDATE tasks SET due_date_manual = 1 WHERE song_id = 3 AND step_id = 1;
 INSERT INTO tasks (release_id, title, assignee_id, due_date, days_before_deadline, status, created_at, updated_at) VALUES
   (1, 'ジャケットイラスト', 2, '2027-01-21', 30, 'doing', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'),
   (1, '告知画像', NULL, '2027-02-06', 14, 'todo', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+-- フェーズ2: 取引先と外注依頼(すべて架空。金額も説明用の仮の値)
+INSERT INTO vendors (id, name, contact, memo, created_at, updated_at) VALUES
+  (2, '架空イラストレーターB', 'X の DM', '', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+  (3, '見本マスタリングC', 'メール', '', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+INSERT INTO vendor_roles (vendor_id, role) VALUES (1, 'vocal'), (2, 'illustration'), (2, 'design'), (3, 'mastering');
+INSERT INTO vendor_links (vendor_id, label, url, sort_order) VALUES (2, 'ポートフォリオ', 'https://example.com/portfolio', 1);
+
+INSERT INTO commissions (id, vendor_id, release_id, song_id, title, description, owner_id, due_date, status, credit_text, secondary_use, created_at, updated_at) VALUES
+  (1, 2, 1, NULL, 'ジャケットイラスト', 'A4 横、背景あり', 2, '2027-01-15', 'in_progress', 'Illustration: 架空イラストレーターB', 'ask', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+  (2, 1, 1, 1, 'ボーカル録り', '1曲分の歌唱', 1, '2026-12-10', 'agreed', 'Vocal: ゲスト歌手A', 'allowed', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+  (3, 3, 1, NULL, 'マスタリング', '全3曲', 1, '2027-02-14', 'proposed', '', 'unknown', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+INSERT INTO commission_payments (commission_id, amount, payment_due_date, updated_at) VALUES
+  (1, 30000, '2027-02-28', '2026-12-01T00:00:00Z'),
+  (2, 10000, '2027-01-31', '2026-12-01T00:00:00Z'),
+  (3, NULL, NULL, '2026-12-01T00:00:00Z');
