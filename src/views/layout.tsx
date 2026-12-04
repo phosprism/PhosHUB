@@ -60,15 +60,15 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
     { href: "/releases", label: "作品", icon: "disc", match: ["/releases", "/songs"] },
     { href: "/commissions", label: "外注依頼", icon: "briefcase" },
     { href: "/vendors", label: "取引先", icon: "contact" },
-    { href: "/tools", label: "ツール一覧", icon: "grid" },
   ];
   const adminNav: NavItem[] = [
     { href: "/admin/members", label: "メンバー", icon: "users" },
+    { href: "/admin/tools", label: "ツール一覧", icon: "grid" },
     { href: "/admin/audit", label: "操作ログ", icon: "history" },
     { href: "/admin/trash", label: "削除したデータ", icon: "trash" },
   ];
-  // スマホのタブバーは3つと「その他」まで。外注、取引先、ツール一覧はその他から開く
-  const tabs: NavItem[] = [...main.slice(0, 3), { href: "/more", label: "その他", icon: "more", match: ["/more", "/me", "/admin", "/commissions", "/vendors", "/tools"] }];
+  // スマホのタブバーは4つと「その他」まで。外注はその他から開く
+  const tabs: NavItem[] = [...main.slice(0, 3), { href: "/more", label: "その他", icon: "more", match: ["/more", "/me", "/admin", "/commissions", "/vendors"] }];
   return (
     <html lang="ja">
       <Head title={title} />
