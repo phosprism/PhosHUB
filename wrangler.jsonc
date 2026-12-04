@@ -12,7 +12,7 @@
     // シークレットは wrangler secret put で入れる(名前は .dev.vars.example)
     //   PHOSSSO_CLIENT_SECRET、SESSION_SECRET、ADMIN_DISCORD_IDS
     "PHOSSSO_ISSUER": "https://sso.phosprism.com",
-    "PHOSSSO_CLIENT_ID": "",
+    "PHOSSSO_CLIENT_ID": "LzhEWUkMGaTLtLj-pH4O",
     "PHOSSSO_REDIRECT_URI": "https://hub.phosprism.com/auth/callback"
   },
   "d1_databases": [
