@@ -3,8 +3,9 @@ import { nowIso } from "../domain/dates";
 import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL, type CommissionStatus, type SecondaryUse } from "../domain/status";
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Commission, CommissionView } from "./types";
+import { songNameSql } from "../domain/song";
 
-const VIEW_SQL = `SELECT c.*, v.name AS vendor_name, r.title AS release_title, s.title AS song_title,
+const VIEW_SQL = `SELECT c.*, v.name AS vendor_name, r.title AS release_title, CASE WHEN s.id IS NULL THEN NULL ELSE ${songNameSql("s")} END AS song_title,
     CASE WHEN u.id IS NULL THEN NULL WHEN u.circle_name != '' THEN u.circle_name ELSE u.display_name END AS owner_name,
     p.amount, p.payment_due_date, p.paid_on, COALESCE(p.memo, '') AS payment_memo, COALESCE(p.accounting_ref, '') AS accounting_ref
   FROM commissions c

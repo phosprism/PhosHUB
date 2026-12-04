@@ -21,6 +21,7 @@ import {
   getRelease,
   getStep,
   listOriginals,
+  originalSuggestions,
   listReleaseTasks,
   listReleases,
   listSongs,
@@ -43,6 +44,7 @@ import type { CommissionView } from "../db/types";
 import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
 import { back, clip, dateOrNull, idParam, intOrNull, notFound, readForm, render, type Ctx, type Form } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
+import { songName } from "../domain/song";
 
 const app = new Hono<AppEnv>();
 
@@ -74,16 +76,24 @@ function daysOrNull(v: string): number | null | "invalid" {
   return n === null || n > 365 ? "invalid" : n;
 }
 
+/** 空欄は null、形式の誤りは "invalid" */
+function fixedDate(v: string): string | null | "invalid" {
+  if (v === "") return null;
+  return dateOrNull(v) ?? "invalid";
+}
+
 function readStepRows(f: Form): StepInput[] | "invalid" {
   const names = f.all("step_name");
   const days = f.all("step_days");
+  const dates = f.all("step_due");
   const out: StepInput[] = [];
   for (let i = 0; i < names.length; i++) {
     const name = clip(names[i] ?? "", 40);
     if (!name) continue;
     const d = daysOrNull(days[i] ?? "");
-    if (d === "invalid") return "invalid";
-    out.push({ name, duration_days: d });
+    const due = fixedDate(dates[i] ?? "");
+    if (d === "invalid" || due === "invalid") return "invalid";
+    out.push({ name, duration_days: d, due_date: due });
   }
   return out;
 }
@@ -91,13 +101,15 @@ function readStepRows(f: Form): StepInput[] | "invalid" {
 function readTaskRows(f: Form): ReleaseTaskInput[] | "invalid" {
   const titles = f.all("task_title");
   const days = f.all("task_days");
+  const dates = f.all("task_due");
   const out: ReleaseTaskInput[] = [];
   for (let i = 0; i < titles.length; i++) {
     const title = clip(titles[i] ?? "", 60);
     if (!title) continue;
     const d = daysOrNull(days[i] ?? "");
-    if (d === "invalid") return "invalid";
-    out.push({ title, days_before_deadline: d });
+    const due = fixedDate(dates[i] ?? "");
+    if (d === "invalid" || due === "invalid") return "invalid";
+    out.push({ title, days_before_deadline: d, due_date: due });
   }
   return out;
 }
@@ -181,36 +193,40 @@ app.get("/releases", async (c) => {
 /* ---------- 作成 ---------- */
 
 function StepRows({ steps }: { steps: StepInput[] }) {
-  const rows = [...steps, { name: "", duration_days: null }];
+  const rows = [...steps, { name: "", duration_days: null, due_date: null }];
   return (
     <div class="repeat" id="step-rows">
       {rows.map((s) => (
-        <div class="repeat-row">
+        <div class="repeat-row dated">
           <input type="text" name="step_name" value={s.name} placeholder="工程の名前" aria-label="工程の名前" maxlength={40} />
           <input type="number" name="step_days" value={s.duration_days ?? ""} min="0" max="365" placeholder="日数" aria-label="日数" />
+          <input type="date" name="step_due" value={s.due_date ?? ""} aria-label="締切日" title="締切日" />
         </div>
       ))}
-      <div class="repeat-row" data-template hidden>
+      <div class="repeat-row dated" data-template hidden>
         <input type="text" name="step_name" placeholder="工程の名前" aria-label="工程の名前" maxlength={40} disabled />
         <input type="number" name="step_days" min="0" max="365" placeholder="日数" aria-label="日数" disabled />
+        <input type="date" name="step_due" aria-label="締切日" title="締切日" disabled />
       </div>
     </div>
   );
 }
 
 function TaskRows({ tasks }: { tasks: ReleaseTaskInput[] }) {
-  const rows = [...tasks, { title: "", days_before_deadline: null }];
+  const rows = [...tasks, { title: "", days_before_deadline: null, due_date: null }];
   return (
     <div class="repeat" id="task-rows">
       {rows.map((t) => (
-        <div class="repeat-row">
+        <div class="repeat-row dated">
           <input type="text" name="task_title" value={t.title} placeholder="例: ジャケットイラスト" aria-label="作品タスクの名前" maxlength={60} />
-          <input type="number" name="task_days" value={t.days_before_deadline ?? ""} min="0" max="365" placeholder="入稿締切の何日前" aria-label="入稿締切の何日前" />
+          <input type="number" name="task_days" value={t.days_before_deadline ?? ""} min="0" max="365" placeholder="何日前" aria-label="入稿締切の何日前" />
+          <input type="date" name="task_due" value={t.due_date ?? ""} aria-label="締切日" title="締切日" />
         </div>
       ))}
-      <div class="repeat-row" data-template hidden>
+      <div class="repeat-row dated" data-template hidden>
         <input type="text" name="task_title" placeholder="例: ジャケットイラスト" aria-label="作品タスクの名前" maxlength={60} disabled />
-        <input type="number" name="task_days" min="0" max="365" placeholder="入稿締切の何日前" aria-label="入稿締切の何日前" disabled />
+        <input type="number" name="task_days" min="0" max="365" placeholder="何日前" aria-label="入稿締切の何日前" disabled />
+        <input type="date" name="task_due" aria-label="締切日" title="締切日" disabled />
       </div>
     </div>
   );
@@ -258,7 +274,7 @@ function ReleaseFields({ r }: { r: Partial<ReleaseInput> }) {
 app.get("/releases/new", async (c) => {
   const fromId = intOrNull(c.req.query("from"));
   const all = await listReleases(c.env.DB, todayJst());
-  let steps: StepInput[] = DEFAULT_STEPS.map((name) => ({ name, duration_days: null }));
+  let steps: StepInput[] = DEFAULT_STEPS.map((name) => ({ name, duration_days: null, due_date: null }));
   let tasks: ReleaseTaskInput[] = [];
   const from = fromId !== null ? all.find((r) => r.id === fromId) : undefined;
   if (from) ({ steps, tasks } = await templateFrom(c.env.DB, from.id));
@@ -296,8 +312,8 @@ app.get("/releases/new", async (c) => {
         <Csrf token={c.get("csrf")} />
         <ReleaseFields r={{}} />
         <div class="field">
-          <span>工程と日数</span>
-          <span class="hint">日数はその工程にかける日数です。空欄でもかまいません。空欄の工程より前の工程には、締切を提案しません。</span>
+          <span>工程(名前、日数、締切日)</span>
+          <span class="hint">締切は、入稿締切から日数で逆算します。締切日を入れた工程は、逆算せずにその日を締切にし、その前の工程はその日から逆算します。日数も締切日も空欄でかまいません。</span>
           <StepRows steps={steps} />
           <div>
             <button type="button" class="btn btn-sm btn-ghost" data-add-row="step-rows">
@@ -307,8 +323,8 @@ app.get("/releases/new", async (c) => {
           </div>
         </div>
         <div class="field">
-          <span>作品タスク</span>
-          <span class="hint">ジャケットやブックレットなど、楽曲に属さない作業です。日数を入れると、入稿締切から逆算して締切を提案します。</span>
+          <span>作品タスク(名前、入稿締切の何日前、締切日)</span>
+          <span class="hint">ジャケットやブックレットなど、楽曲に属さない作業です。日数を入れると、入稿締切から逆算して締切を提案します。締切日を入れると、その日を締切にします。</span>
           <TaskRows tasks={tasks} />
           <div>
             <button type="button" class="btn btn-sm btn-ghost" data-add-row="task-rows">
@@ -333,7 +349,7 @@ app.post("/releases/new", async (c) => {
   if (!r.ok) return back(c, "/releases/new", "error", r.error);
   const steps = readStepRows(f);
   const tasks = readTaskRows(f);
-  if (steps === "invalid" || tasks === "invalid") return back(c, "/releases/new", "error", "日数は 0〜365 の整数で入れてください。");
+  if (steps === "invalid" || tasks === "invalid") return back(c, "/releases/new", "error", "日数は 0〜365 の整数で、締切日は日付で入れてください。");
   const id = await createRelease(c.env.DB, c.get("user").id, { ...r.value, status: "planning" }, steps, tasks);
   return back(c, `/releases/${id}`, "ok", "作品を作りました。楽曲を追加すると、工程ごとのタスクができます。");
 });
@@ -370,7 +386,10 @@ function Matrix({
             {steps.map((s) => (
               <th>
                 {s.name}
-                <span class="muted">{s.duration_days !== null ? `${s.duration_days}日` : "日数未定"}</span>
+                <span class="muted">
+                  {s.duration_days !== null ? `${s.duration_days}日` : "日数未定"}
+                  {s.due_date ? ` / 締切 ${formatShort(s.due_date, today)}` : ""}
+                </span>
               </th>
             ))}
           </tr>
@@ -384,7 +403,7 @@ function Matrix({
               <tr>
                 <th class="song" scope="row">
                   <span class="no">{song.track_no !== null ? String(song.track_no).padStart(2, "0") : "--"}</span>
-                  <a href={`/songs/${song.id}`}>{song.title}</a>
+                  <a href={`/songs/${song.id}`} class={song.title ? undefined : "muted"}>{songName(song.title)}</a>
                   {orig.length > 0 ? (
                     <span class="orig">
                       原曲: {orig[0]!.original_title}
@@ -431,7 +450,7 @@ app.get("/releases/:id", async (c) => {
     listActiveUsers(db),
     listCommissionsFor(db, { releaseId: r.id }),
   ]);
-  const originals = await listOriginals(db, songs.map((s) => s.id));
+  const [originals, sugg] = await Promise.all([listOriginals(db, songs.map((s) => s.id)), originalSuggestions(db)]);
   const releaseTasks = tasks.filter((t) => t.song_id === null);
   const done = tasks.filter((t) => t.status === "done").length;
   const csrf = c.get("csrf");
@@ -522,10 +541,28 @@ app.get("/releases/:id", async (c) => {
             <span>トラック</span>
             <input type="number" name="track_no" min="1" max="99" value={String(nextSongNo)} />
           </label>
-          <label class="field" style="flex:1;min-width:200px">
-            <span>曲名(仮題でもよい)</span>
-            <input type="text" name="title" required maxlength={100} />
+          <label class="field" style="flex:1;min-width:180px">
+            <span>曲名(空欄でもよい)</span>
+            <input type="text" name="title" maxlength={100} />
           </label>
+          <label class="field" style="flex:1;min-width:180px">
+            <span>原作の作品名</span>
+            <input type="text" name="orig_work" list="orig-works" maxlength={100} />
+          </label>
+          <label class="field" style="flex:1;min-width:180px">
+            <span>原曲名</span>
+            <input type="text" name="orig_title" list="orig-titles" maxlength={100} />
+          </label>
+          <datalist id="orig-works">
+            {sugg.works.map((w) => (
+              <option value={w} />
+            ))}
+          </datalist>
+          <datalist id="orig-titles">
+            {sugg.titles.map((w) => (
+              <option value={w} />
+            ))}
+          </datalist>
           <button type="submit" class="btn">
             <Icon name="plus" />
             楽曲を追加する
@@ -564,6 +601,10 @@ app.get("/releases/:id", async (c) => {
           <label class="field" style="max-width:160px">
             <span>入稿締切の何日前</span>
             <input type="number" name="days_before_deadline" min="0" max="365" />
+          </label>
+          <label class="field" style="max-width:180px">
+            <span>または締切日</span>
+            <input type="date" name="due_date" />
           </label>
           <label class="field">
             <span>担当者</span>
@@ -621,12 +662,16 @@ app.post("/releases/:id/songs", async (c) => {
   if (!r) return notFound(c);
   const f = await readForm(c);
   const title = clip(f.get("title"), 100);
-  if (!title) return back(c, `/releases/${r.id}`, "error", "曲名を入れてください。");
+  const work = clip(f.get("orig_work"), 100);
+  const origTitle = clip(f.get("orig_title"), 100);
+  if (work && !origTitle) return back(c, `/releases/${r.id}`, "error", "原曲は曲名を入れてください。作品名だけでは保存できません。");
+  if (!title && !origTitle) return back(c, `/releases/${r.id}`, "error", "曲名か原曲名を入れてください。");
   const track = f.get("track_no");
   const track_no = track === "" ? null : intOrNull(track);
   if (track !== "" && (track_no === null || track_no > 99)) return back(c, `/releases/${r.id}`, "error", "トラック番号は 1〜99 で入れてください。");
-  await addSong(c.env.DB, c.get("user").id, r, { title, track_no, memo: "" });
-  return back(c, `/releases/${r.id}`, "ok", `楽曲「${title}」を追加しました。`);
+  const originals = origTitle ? [{ original_work: work, original_title: origTitle }] : [];
+  await addSong(c.env.DB, c.get("user").id, r, { title, track_no, memo: "" }, originals);
+  return back(c, `/releases/${r.id}`, "ok", `楽曲「${songName(title)}」を追加しました。`);
 });
 
 app.post("/releases/:id/tasks", async (c) => {
@@ -637,10 +682,12 @@ app.post("/releases/:id/tasks", async (c) => {
   if (!title) return back(c, `/releases/${r.id}`, "error", "作品タスクの名前を入れてください。");
   const d = daysOrNull(f.get("days_before_deadline"));
   if (d === "invalid") return back(c, `/releases/${r.id}`, "error", "日数は 0〜365 の整数で入れてください。");
+  const due = fixedDate(f.get("due_date"));
+  if (due === "invalid") return back(c, `/releases/${r.id}`, "error", "締切日の形式が正しくありません。");
   const assignee = intOrNull(f.get("assignee_id"));
   const users = await listActiveUsers(c.env.DB);
   const assignee_id = assignee !== null && users.some((u) => u.id === assignee) ? assignee : null;
-  await addReleaseTask(c.env.DB, c.get("user").id, r, { title, days_before_deadline: d, assignee_id });
+  await addReleaseTask(c.env.DB, c.get("user").id, r, { title, days_before_deadline: d, due_date: due, assignee_id });
   return back(c, `/releases/${r.id}`, "ok", `作品タスク「${title}」を追加しました。`);
 });
 
@@ -753,7 +800,7 @@ app.get("/releases/:id/steps", async (c) => {
             <a href="/releases">作品</a> / <a href={`/releases/${r.id}`}>{r.title}</a>
           </div>
           <h1>工程を編集する</h1>
-          <div class="meta">日数はその工程にかける日数です。日数か並び順を変えたら、締切を見直してください。</div>
+          <div class="meta">日数はその工程にかける日数です。締切日を入れた工程は、逆算せずにその日を締切にします。日数、締切日、並び順を変えたら、締切を見直してください。</div>
         </div>
         <div class="actions">
           <a class="btn" href={`/releases/${r.id}/schedule`}>
@@ -767,6 +814,7 @@ app.get("/releases/:id/steps", async (c) => {
             <tr>
               <th>工程</th>
               <th>日数</th>
+              <th>締切日</th>
               <th>提案される締切</th>
               <th>並び順</th>
               <th />
@@ -784,10 +832,13 @@ app.get("/releases/:id/steps", async (c) => {
                       <input type="hidden" name="op" value="update" />
                       <input type="hidden" name="step" value={String(s.id)} />
                     </form>
-                    <input form={formId} type="text" name="name" value={s.name} required maxlength={40} aria-label="工程の名前" />
+                    <input form={formId} type="text" name="name" value={s.name} required maxlength={40} aria-label="工程の名前" style="min-width:120px" />
                   </td>
-                  <td style="width:120px">
-                    <input form={formId} type="number" name="duration_days" value={s.duration_days ?? ""} min="0" max="365" aria-label="日数" />
+                  <td style="width:96px">
+                    <input form={formId} type="number" name="duration_days" value={s.duration_days ?? ""} min="0" max="365" aria-label="日数" style="min-width:64px" />
+                  </td>
+                  <td style="width:150px">
+                    <input form={formId} type="date" name="due_date" value={s.due_date ?? ""} aria-label="締切日" />
                   </td>
                   <td>
                     {due ? <Due due={due} today={today} done={false} rest={false} /> : <span class="muted small">提案なし</span>}
@@ -831,6 +882,10 @@ app.get("/releases/:id/steps", async (c) => {
           <span>日数</span>
           <input type="number" name="duration_days" min="0" max="365" />
         </label>
+        <label class="field" style="max-width:180px">
+          <span>締切日</span>
+          <input type="date" name="due_date" />
+        </label>
         <button type="submit" class="btn">
           <Icon name="plus" />
           最後に追加する
@@ -852,8 +907,10 @@ app.post("/releases/:id/steps", async (c) => {
   if (op === "add") {
     const name = clip(f.get("name"), 40);
     const d = daysOrNull(f.get("duration_days"));
+    const due = fixedDate(f.get("due_date"));
     if (!name || d === "invalid") return back(c, to, "error", "工程の名前と、0〜365 の日数を入れてください。");
-    await addStep(db, uid, r, { name, duration_days: d });
+    if (due === "invalid") return back(c, to, "error", "締切日の形式が正しくありません。");
+    await addStep(db, uid, r, { name, duration_days: d, due_date: due });
     return back(c, to, "ok", `工程「${name}」を追加しました。${reminder}`);
   }
   const step = await getStep(db, intOrNull(f.get("step")) ?? -1);
@@ -861,8 +918,10 @@ app.post("/releases/:id/steps", async (c) => {
   if (op === "update") {
     const name = clip(f.get("name"), 40);
     const d = daysOrNull(f.get("duration_days"));
+    const due = fixedDate(f.get("due_date"));
     if (!name || d === "invalid") return back(c, to, "error", "工程の名前と、0〜365 の日数を入れてください。");
-    const affects = await updateStep(db, uid, r, step, { name, duration_days: d });
+    if (due === "invalid") return back(c, to, "error", "締切日の形式が正しくありません。");
+    const affects = await updateStep(db, uid, r, step, { name, duration_days: d, due_date: due });
     return back(c, to, "ok", affects ? `保存しました。${reminder}` : "保存しました。");
   }
   if (op === "up" || op === "down") {

@@ -95,6 +95,16 @@ describe("ログインとセッション", () => {
   });
 });
 
+describe("セキュリティヘッダー", () => {
+  it("style 属性は許し、<style> 要素とインラインのスクリプトは許さない", async () => {
+    const a = await login("1001");
+    const csp = (await get(a, "/")).headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("style-src-attr 'unsafe-inline'");
+    expect(csp).toContain("style-src 'self' https://fonts.googleapis.com;");
+    expect(csp).toContain("script-src 'self';");
+  });
+});
+
 describe("CSRF", () => {
   it("トークンが違う POST は断る", async () => {
     const a = await login("1001");
@@ -197,6 +207,47 @@ describe("制作進行", () => {
     const t = raw.prepare("SELECT id FROM tasks WHERE song_id IS NOT NULL").get() as { id: number };
     await post(a, `/tasks/${t.id}/delete`, {});
     expect(count("SELECT COUNT(*) AS n FROM tasks WHERE id = ? AND deleted_at IS NULL", t.id)).toBe(1);
+  });
+
+  it("工程と作品タスクの締切を日付で決められる", async () => {
+    const a = await login("1001");
+    const res = await post(a, "/releases/new", {
+      title: "日付で決める作品",
+      submission_deadline: "",
+      buffer_days: "0",
+      step_name: ["編曲", "ミックス"],
+      step_days: ["10", "5"],
+      step_due: ["", "2027-02-01"],
+      task_title: ["ジャケット"],
+      task_days: [""],
+      task_due: ["2027-01-15"],
+    });
+    const id = Number(/\/releases\/(\d+)/.exec(res.headers.get("location") ?? "")?.[1]);
+    expect(raw.prepare("SELECT title, due_date, due_date_manual FROM tasks WHERE release_id = ?").all(id)).toEqual([{ title: "ジャケット", due_date: "2027-01-15", due_date_manual: 1 }]);
+    await post(a, `/releases/${id}/songs`, { title: "曲1", track_no: "1" });
+    const dates = raw.prepare("SELECT t.due_date AS d FROM tasks t JOIN release_steps s ON s.id = t.step_id WHERE t.release_id = ? ORDER BY s.sort_order").all(id) as { d: string }[];
+    expect(dates.map((r) => r.d)).toEqual(["2027-01-27", "2027-02-01"]);
+  });
+
+  it("原曲だけで楽曲を追加でき、曲名は「曲名未定」と出す", async () => {
+    const a = await login("1001");
+    const id = await createRelease(a);
+    await post(a, `/releases/${id}/songs`, { title: "", track_no: "1", orig_work: "架空の原作", orig_title: "架空の原曲" });
+    expect(raw.prepare("SELECT s.title, o.original_work, o.original_title FROM songs s JOIN song_originals o ON o.song_id = s.id WHERE s.release_id = ?").all(id)).toEqual([
+      { title: "", original_work: "架空の原作", original_title: "架空の原曲" },
+    ]);
+    expect(count("SELECT COUNT(*) AS n FROM tasks WHERE release_id = ? AND song_id IS NOT NULL", id)).toBe(4);
+    const html = await (await get(a, `/releases/${id}`)).text();
+    expect(html).toContain("曲名未定");
+    expect(await (await get(a, "/tasks?assignee=all")).text()).toContain("曲名未定");
+  });
+
+  it("曲名も原曲名もないときは楽曲を追加しない", async () => {
+    const a = await login("1001");
+    const id = await createRelease(a);
+    await post(a, `/releases/${id}/songs`, { title: "", track_no: "1", orig_work: "架空の原作", orig_title: "" });
+    await post(a, `/releases/${id}/songs`, { title: "", track_no: "1", orig_work: "", orig_title: "" });
+    expect(count("SELECT COUNT(*) AS n FROM songs WHERE release_id = ?", id)).toBe(0);
   });
 
   it("楽曲の原曲と担当者を保存する", async () => {

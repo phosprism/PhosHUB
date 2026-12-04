@@ -19,6 +19,30 @@ describe("suggestStepDates", () => {
     expect(d.get(1)).toBe("2027-03-17");
   });
 
+  it("締切日を決めた工程はその日にし、前の工程はその日から逆算する", () => {
+    const d = suggestStepDates("2027-04-20", 3, [
+      { id: 1, sort_order: 1, duration_days: 21 },
+      { id: 2, sort_order: 2, duration_days: 14, due_date: "2027-03-01" },
+      { id: 3, sort_order: 3, duration_days: 10 },
+      { id: 4, sort_order: 4, duration_days: 7 },
+    ]);
+    expect(d.get(4)).toBe("2027-04-17");
+    expect(d.get(3)).toBe("2027-04-10");
+    expect(d.get(2)).toBe("2027-03-01");
+    expect(d.get(1)).toBe("2027-02-15");
+  });
+
+  it("入稿締切がなくても、締切日を決めた工程とその前の工程には提案する", () => {
+    const d = suggestStepDates(null, 3, [
+      { id: 1, sort_order: 1, duration_days: 21 },
+      { id: 2, sort_order: 2, duration_days: 14, due_date: "2027-03-01" },
+      { id: 3, sort_order: 3, duration_days: 10 },
+    ]);
+    expect(d.get(3)).toBeNull();
+    expect(d.get(2)).toBe("2027-03-01");
+    expect(d.get(1)).toBe("2027-02-15");
+  });
+
   it("入稿締切がなければ、どの工程にも提案しない", () => {
     const d = suggestStepDates(null, 3, steps);
     expect([...d.values()]).toEqual([null, null, null, null]);

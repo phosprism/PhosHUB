@@ -21,6 +21,7 @@ import { listCommissionsFor } from "../db/commissions";
 import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
 import { back, clip, idParam, intOrNull, notFound, readForm, render, type Ctx } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
+import { songName } from "../domain/song";
 
 const app = new Hono<AppEnv>();
 
@@ -54,7 +55,7 @@ app.get("/songs/:id", async (c) => {
   const today = todayJst();
   return render(
     c,
-    song.title,
+    songName(song.title),
     <>
       <div class="page-head">
         <div>
@@ -63,7 +64,7 @@ app.get("/songs/:id", async (c) => {
           </div>
           <h1>
             {song.track_no !== null ? <span class="mono muted">{String(song.track_no).padStart(2, "0")} </span> : null}
-            {song.title}
+            {songName(song.title)}
           </h1>
         </div>
         <div class="actions">
@@ -219,12 +220,12 @@ app.get("/songs/:id/edit", async (c) => {
   };
   return render(
     c,
-    `${song.title}の編集`,
+    `${songName(song.title)}の編集`,
     <>
       <div class="page-head">
         <div>
           <div class="crumb">
-            <a href="/releases">作品</a> / <a href={`/releases/${r.id}`}>{r.title}</a> / <a href={`/songs/${song.id}`}>{song.title}</a>
+            <a href="/releases">作品</a> / <a href={`/releases/${r.id}`}>{r.title}</a> / <a href={`/songs/${song.id}`}>{songName(song.title)}</a>
           </div>
           <h1>楽曲を編集する</h1>
         </div>
@@ -252,10 +253,9 @@ app.get("/songs/:id/edit", async (c) => {
             <input type="number" name="track_no" min="1" max="99" value={song.track_no !== null ? String(song.track_no) : ""} />
           </label>
           <label class="field">
-            <span>
-              曲名<span class="req">必須</span>
-            </span>
-            <input type="text" name="title" value={song.title} required maxlength={100} />
+            <span>曲名</span>
+            <input type="text" name="title" value={song.title} maxlength={100} />
+            <span class="hint">決まっていなければ空欄でかまいません。「曲名未定」と表示します。</span>
           </label>
         </div>
         <div class="field">
@@ -315,7 +315,7 @@ app.get("/songs/:id/edit", async (c) => {
       <section class="section">
         <h2>楽曲の削除</h2>
         <p class="sub">この楽曲のタスクも一緒に削除します。削除したデータは管理者が元に戻せます。</p>
-        <PostButton action={`/songs/${song.id}/delete`} csrf={csrf} label="楽曲を削除する" kind="btn-danger" confirm={`「${song.title}」を削除します。よろしいですか。`} />
+        <PostButton action={`/songs/${song.id}/delete`} csrf={csrf} label="楽曲を削除する" kind="btn-danger" confirm={`「${songName(song.title)}」を削除します。よろしいですか。`} />
       </section>
     </>,
   );
@@ -328,7 +328,6 @@ app.post("/songs/:id/edit", async (c) => {
   const to = `/songs/${song.id}/edit`;
   const f = await readForm(c);
   const title = clip(f.get("title"), 100);
-  if (!title) return back(c, to, "error", "曲名を入れてください。");
   const track = f.get("track_no");
   const track_no = track === "" ? null : intOrNull(track);
   if (track !== "" && (track_no === null || track_no < 1 || track_no > 99)) return back(c, to, "error", "トラック番号は 1〜99 で入れてください。");
@@ -343,6 +342,7 @@ app.post("/songs/:id/edit", async (c) => {
     if (!t) return back(c, to, "error", "原曲は曲名を入れてください。作品名だけの行は保存できません。");
     originals.push({ original_work: w, original_title: t });
   }
+  if (!title && originals.length === 0) return back(c, to, "error", "曲名か原曲名を入れてください。");
 
   const roles = f.all("credit_role");
   const persons = f.all("credit_person");
@@ -368,7 +368,7 @@ app.post("/songs/:id/delete", async (c) => {
   const song = await loadSong(c);
   if (!song) return notFound(c);
   await deleteSong(c.env.DB, c.get("user").id, song);
-  return back(c, `/releases/${song.release_id}`, "ok", `楽曲「${song.title}」を削除しました。`);
+  return back(c, `/releases/${song.release_id}`, "ok", `楽曲「${songName(song.title)}」を削除しました。`);
 });
 
 export default app;

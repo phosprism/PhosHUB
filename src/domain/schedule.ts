@@ -1,12 +1,14 @@
 // 締切の逆算(DESIGN.md 8 章)
 import { addDays, isDate } from "./dates";
 
-export type StepForSchedule = { id: number; sort_order: number; duration_days: number | null };
+/** due_date は工程に日付で決めた締切。入っていれば逆算より優先する */
+export type StepForSchedule = { id: number; sort_order: number; duration_days: number | null; due_date?: string | null };
 
 /**
  * 楽曲 × 工程のタスクの提案日を工程ごとに求める。
  * 最後の工程は「入稿締切 − 余裕」、その前の工程は「次の工程の提案日 − 次の工程の日数」。
- * 日数が空欄の工程があると、それより前の工程は求まらないので null にする。
+ * 日付で締切を決めた工程は、その日付を使い、その前の工程はその日付から逆算する。
+ * 日数が空欄の工程があると、それより前の工程は(日付で決めた工程に当たるまで)求まらないので null にする。
  */
 export function suggestStepDates(
   deadline: string | null,
@@ -15,16 +17,13 @@ export function suggestStepDates(
 ): Map<number, string | null> {
   const out = new Map<number, string | null>();
   const ordered = [...steps].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
-  if (!isDate(deadline)) {
-    for (const s of ordered) out.set(s.id, null);
-    return out;
-  }
-  let next: string | null = addDays(deadline, -bufferDays);
+  let next: string | null = isDate(deadline) ? addDays(deadline, -bufferDays) : null;
   for (let i = ordered.length - 1; i >= 0; i--) {
     const step = ordered[i]!;
-    out.set(step.id, next);
+    const due = isDate(step.due_date) ? step.due_date : next;
+    out.set(step.id, due);
     // この工程の日数が分かれば、ひとつ前の工程の締切が決まる
-    next = next !== null && step.duration_days !== null ? addDays(next, -step.duration_days) : null;
+    next = due !== null && step.duration_days !== null ? addDays(due, -step.duration_days) : null;
   }
   return out;
 }

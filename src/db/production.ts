@@ -4,6 +4,7 @@ import { suggestReleaseTaskDate, suggestStepDates, type StepForSchedule } from "
 import { RELEASE_STATUS_LABEL, TASK_STATUS_LABEL, type ReleaseStatus, type TaskStatus } from "../domain/status";
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Release, Song, SongCredit, SongOriginal, Step, Task, TaskView } from "./types";
+import { songName, songNameSql } from "../domain/song";
 
 /* ---------- 作品 ---------- */
 
@@ -39,8 +40,9 @@ export async function getRelease(db: D1Database, id: number): Promise<Release | 
   return db.prepare("SELECT * FROM releases WHERE id = ? AND deleted_at IS NULL").bind(id).first<Release>();
 }
 
-export type StepInput = { name: string; duration_days: number | null };
-export type ReleaseTaskInput = { title: string; days_before_deadline: number | null };
+export type StepInput = { name: string; duration_days: number | null; due_date: string | null };
+/** due_date を入れたときは、その日付を手で決めた締切にする(日数より優先) */
+export type ReleaseTaskInput = { title: string; days_before_deadline: number | null; due_date: string | null };
 
 /** 作品を作る。工程と作品タスクも同じ batch で作り、新しい作品の ID を返す */
 export async function createRelease(
@@ -65,21 +67,21 @@ export async function createRelease(
     stmts.push(
       db
         .prepare(
-          `INSERT INTO release_steps (release_id, name, sort_order, duration_days, created_at, created_by, updated_at, updated_by)
-           VALUES (${rid}, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO release_steps (release_id, name, sort_order, duration_days, due_date, created_at, created_by, updated_at, updated_by)
+           VALUES (${rid}, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(s.name, i + 1, s.duration_days, now, userId, now, userId),
+        .bind(s.name, i + 1, s.duration_days, s.due_date, now, userId, now, userId),
     );
   });
   for (const t of releaseTasks) {
-    const due = suggestReleaseTaskDate(r.submission_deadline, t.days_before_deadline);
+    const due = t.due_date ?? suggestReleaseTaskDate(r.submission_deadline, t.days_before_deadline);
     stmts.push(
       db
         .prepare(
-          `INSERT INTO tasks (release_id, title, due_date, days_before_deadline, created_at, created_by, updated_at, updated_by)
-           VALUES (${rid}, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO tasks (release_id, title, due_date, due_date_manual, days_before_deadline, created_at, created_by, updated_at, updated_by)
+           VALUES (${rid}, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(t.title, due, t.days_before_deadline, now, userId, now, userId),
+        .bind(t.title, due, t.due_date ? 1 : 0, t.days_before_deadline, now, userId, now, userId),
     );
   }
   stmts.push(db.prepare(`SELECT ${rid} AS id`));
@@ -141,14 +143,15 @@ export async function templateFrom(db: D1Database, releaseId: number): Promise<{
     .prepare("SELECT title, days_before_deadline FROM tasks WHERE release_id = ? AND song_id IS NULL AND deleted_at IS NULL ORDER BY id")
     .bind(releaseId)
     .all<ReleaseTaskInput>();
-  return { steps: steps.map((s) => ({ name: s.name, duration_days: s.duration_days })), tasks: results };
+  // 日付はその作品だけのものなので、コピーしない
+  return { steps: steps.map((s) => ({ name: s.name, duration_days: s.duration_days, due_date: null })), tasks: results.map((t) => ({ ...t, due_date: null })) };
 }
 
 /* ---------- 工程 ---------- */
 
 export async function listSteps(db: D1Database, releaseId: number): Promise<Step[]> {
   const { results } = await db
-    .prepare("SELECT id, release_id, name, sort_order, duration_days FROM release_steps WHERE release_id = ? AND deleted_at IS NULL ORDER BY sort_order, id")
+    .prepare("SELECT id, release_id, name, sort_order, duration_days, due_date FROM release_steps WHERE release_id = ? AND deleted_at IS NULL ORDER BY sort_order, id")
     .bind(releaseId)
     .all<Step>();
   return results;
@@ -156,7 +159,7 @@ export async function listSteps(db: D1Database, releaseId: number): Promise<Step
 
 export async function getStep(db: D1Database, id: number): Promise<Step | null> {
   return db
-    .prepare("SELECT id, release_id, name, sort_order, duration_days FROM release_steps WHERE id = ? AND deleted_at IS NULL")
+    .prepare("SELECT id, release_id, name, sort_order, duration_days, due_date FROM release_steps WHERE id = ? AND deleted_at IS NULL")
     .bind(id)
     .first<Step>();
 }
@@ -168,15 +171,15 @@ export async function addStep(db: D1Database, userId: number, r: Release, s: Ste
   const songs = await listSongs(db, r.id);
   const order = (steps.at(-1)?.sort_order ?? 0) + 1;
   // まだ ID のない新しい工程は -1 として逆算する
-  const due = suggestStepDates(r.submission_deadline, r.buffer_days, [...steps, { id: -1, sort_order: order, duration_days: s.duration_days }]).get(-1) ?? null;
+  const due = suggestStepDates(r.submission_deadline, r.buffer_days, [...steps, { id: -1, sort_order: order, duration_days: s.duration_days, due_date: s.due_date }]).get(-1) ?? null;
   const sid = lastIdOf("release_steps").sql;
   await db.batch([
     db
       .prepare(
-        `INSERT INTO release_steps (release_id, name, sort_order, duration_days, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO release_steps (release_id, name, sort_order, duration_days, due_date, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(r.id, s.name, order, s.duration_days, now, userId, now, userId),
+      .bind(r.id, s.name, order, s.duration_days, s.due_date, now, userId, now, userId),
     ...songs.map((song) =>
       db
         .prepare(
@@ -190,16 +193,16 @@ export async function addStep(db: D1Database, userId: number, r: Release, s: Ste
 }
 
 export async function updateStep(db: D1Database, userId: number, r: Release, before: Step, s: StepInput): Promise<boolean> {
-  const changes = diff(before, s, ["name", "duration_days"]);
+  const changes = diff(before, s, ["name", "duration_days", "due_date"]);
   if (Object.keys(changes).length === 0) return false;
   const now = nowIso();
   await db.batch([
     db
-      .prepare("UPDATE release_steps SET name = ?, duration_days = ?, updated_at = ?, updated_by = ? WHERE id = ?")
-      .bind(s.name, s.duration_days, now, userId, before.id),
+      .prepare("UPDATE release_steps SET name = ?, duration_days = ?, due_date = ?, updated_at = ?, updated_by = ? WHERE id = ?")
+      .bind(s.name, s.duration_days, s.due_date, now, userId, before.id),
     auditStmt(db, { userId, entityType: "step", entityId: before.id, action: "update", summary: `「${r.title}」の工程「${s.name}」を変更`, changes, at: now }),
   ]);
-  return "duration_days" in changes;
+  return "duration_days" in changes || "due_date" in changes;
 }
 
 /** 工程を1つ前か後ろと入れ替える */
@@ -239,6 +242,7 @@ export async function deleteStep(db: D1Database, userId: number, r: Release, ste
 /* ---------- 楽曲 ---------- */
 
 export type SongInput = { title: string; track_no: number | null; memo: string };
+export type OriginalInput = { original_work: string; original_title: string };
 
 export async function listSongs(db: D1Database, releaseId: number): Promise<Song[]> {
   const { results } = await db
@@ -285,8 +289,8 @@ export async function originalSuggestions(db: D1Database): Promise<{ works: stri
   return { works: works.results.map((r) => r.v), titles: titles.results.map((r) => r.v) };
 }
 
-/** 楽曲を足し、作品の工程の数だけタスクを作る */
-export async function addSong(db: D1Database, userId: number, r: Release, s: SongInput) {
+/** 楽曲を足し、作品の工程の数だけタスクを作る。原曲も一緒に入れられる */
+export async function addSong(db: D1Database, userId: number, r: Release, s: SongInput, originals: OriginalInput[] = []) {
   const now = nowIso();
   const steps = await listSteps(db, r.id);
   const dates = suggestStepDates(r.submission_deadline, r.buffer_days, steps);
@@ -295,6 +299,11 @@ export async function addSong(db: D1Database, userId: number, r: Release, s: Son
     db
       .prepare("INSERT INTO songs (release_id, track_no, title, memo, created_at, created_by, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(r.id, s.track_no, s.title, s.memo, now, userId, now, userId),
+    ...originals.map((o, i) =>
+      db
+        .prepare(`INSERT INTO song_originals (song_id, original_work, original_title, sort_order) VALUES (${songId}, ?, ?, ?)`)
+        .bind(o.original_work, o.original_title, i + 1),
+    ),
     ...steps.map((st) =>
       db
         .prepare(
@@ -303,11 +312,10 @@ export async function addSong(db: D1Database, userId: number, r: Release, s: Son
         )
         .bind(r.id, st.id, dates.get(st.id) ?? null, now, userId, now, userId),
     ),
-    auditStmt(db, { userId, entityType: "song", entityId: lastIdOf("songs"), action: "create", summary: `「${r.title}」に楽曲「${s.title}」を追加`, at: now }),
+    auditStmt(db, { userId, entityType: "song", entityId: lastIdOf("songs"), action: "create", summary: `「${r.title}」に楽曲「${songName(s.title)}」を追加`, at: now }),
   ]);
 }
 
-export type OriginalInput = { original_work: string; original_title: string };
 export type CreditInput = { role: string; user_id: number | null; vendor_id: number | null };
 
 /** 曲名・原曲・担当者をまとめて保存する。原曲と担当者は入れ直す */
@@ -339,7 +347,7 @@ export async function updateSong(
     ...credits.map((c, i) =>
       db.prepare("INSERT INTO song_credits (song_id, role, user_id, vendor_id, sort_order) VALUES (?, ?, ?, ?, ?)").bind(before.id, c.role, c.user_id, c.vendor_id, i + 1),
     ),
-    auditStmt(db, { userId, entityType: "song", entityId: before.id, action: "update", summary: `楽曲「${s.title}」を変更`, changes, at: now }),
+    auditStmt(db, { userId, entityType: "song", entityId: before.id, action: "update", summary: `楽曲「${songName(s.title)}」を変更`, changes, at: now }),
   ]);
 }
 
@@ -349,13 +357,13 @@ export async function deleteSong(db: D1Database, userId: number, song: Song) {
   await db.batch([
     db.prepare("UPDATE songs SET deleted_at = ?, deleted_by = ? WHERE id = ?").bind(now, userId, song.id),
     db.prepare("UPDATE tasks SET deleted_at = ?, deleted_by = ? WHERE song_id = ? AND deleted_at IS NULL").bind(now, userId, song.id),
-    auditStmt(db, { userId, entityType: "song", entityId: song.id, action: "delete", summary: `楽曲「${song.title}」を削除`, at: now }),
+    auditStmt(db, { userId, entityType: "song", entityId: song.id, action: "delete", summary: `楽曲「${songName(song.title)}」を削除`, at: now }),
   ]);
 }
 
 /* ---------- タスク ---------- */
 
-const TASK_VIEW_SQL = `SELECT t.*, r.title AS release_title, s.title AS song_title, s.track_no AS track_no,
+const TASK_VIEW_SQL = `SELECT t.*, r.title AS release_title, CASE WHEN s.id IS NULL THEN NULL ELSE ${songNameSql("s")} END AS song_title, s.track_no AS track_no,
     st.name AS step_name, st.duration_days AS step_duration,
     CASE WHEN u.id IS NULL THEN NULL WHEN u.circle_name != '' THEN u.circle_name ELSE u.display_name END AS assignee_name
   FROM tasks t
@@ -427,14 +435,14 @@ export async function addReleaseTask(
   t: ReleaseTaskInput & { assignee_id: number | null },
 ) {
   const now = nowIso();
-  const due = suggestReleaseTaskDate(r.submission_deadline, t.days_before_deadline);
+  const due = t.due_date ?? suggestReleaseTaskDate(r.submission_deadline, t.days_before_deadline);
   await db.batch([
     db
       .prepare(
-        `INSERT INTO tasks (release_id, title, assignee_id, due_date, days_before_deadline, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (release_id, title, assignee_id, due_date, due_date_manual, days_before_deadline, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(r.id, t.title, t.assignee_id, due, t.days_before_deadline, now, userId, now, userId),
+      .bind(r.id, t.title, t.assignee_id, due, t.due_date ? 1 : 0, t.days_before_deadline, now, userId, now, userId),
     auditStmt(db, { userId, entityType: "task", entityId: lastIdOf("tasks"), action: "create", summary: `「${r.title}」に作品タスク「${t.title}」を追加`, at: now }),
   ]);
 }
@@ -511,5 +519,5 @@ export async function applySchedule(db: D1Database, userId: number, r: Release, 
 }
 
 export function stepsForSchedule(steps: Step[]): StepForSchedule[] {
-  return steps.map((s) => ({ id: s.id, sort_order: s.sort_order, duration_days: s.duration_days }));
+  return steps.map((s) => ({ id: s.id, sort_order: s.sort_order, duration_days: s.duration_days, due_date: s.due_date }));
 }

@@ -3,6 +3,7 @@ import { nowIso } from "../domain/dates";
 import type { VendorRole } from "../domain/status";
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Vendor, VendorLink } from "./types";
+import { songNameSql } from "../domain/song";
 
 export type VendorInput = { name: string; contact: string; memo: string };
 export type LinkInput = { label: string; url: string };
@@ -57,7 +58,7 @@ export async function getVendorLinks(db: D1Database, id: number): Promise<Vendor
 export async function vendorCredits(db: D1Database, id: number) {
   const { results } = await db
     .prepare(
-      `SELECT c.role, s.id AS song_id, s.title AS song_title, r.id AS release_id, r.title AS release_title
+      `SELECT c.role, s.id AS song_id, ${songNameSql("s")} AS song_title, r.id AS release_id, r.title AS release_title
        FROM song_credits c JOIN songs s ON s.id = c.song_id AND s.deleted_at IS NULL
        JOIN releases r ON r.id = s.release_id AND r.deleted_at IS NULL
        WHERE c.vendor_id = ? ORDER BY r.id DESC, s.track_no, s.id`,

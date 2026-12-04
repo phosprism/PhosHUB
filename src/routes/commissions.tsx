@@ -32,6 +32,7 @@ import type { CommissionView } from "../db/types";
 import { listActiveUsers } from "../db/users";
 import { back, clip, dateOrNull, idParam, intOrNull, notFound, readForm, render, urlOrEmpty, type Ctx, type Form } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Yen } from "../views/ui";
+import { songNameSql } from "../domain/song";
 
 const app = new Hono<AppEnv>();
 
@@ -44,7 +45,7 @@ async function loadCommission(c: Ctx): Promise<CommissionView | null> {
 async function songOptions(db: D1Database) {
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.title, s.track_no, s.release_id, r.title AS release_title FROM songs s
+      `SELECT s.id, ${songNameSql("s")} AS title, s.track_no, s.release_id, r.title AS release_title FROM songs s
        JOIN releases r ON r.id = s.release_id AND r.deleted_at IS NULL
        WHERE s.deleted_at IS NULL ORDER BY r.id DESC, s.track_no IS NULL, s.track_no, s.id`,
     )

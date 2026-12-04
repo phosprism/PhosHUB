@@ -1,6 +1,7 @@
 // 削除したデータの一覧と復元(DESIGN.md 4.2)。親と同じ時刻に消えた子は、親と一緒に戻す
 import { nowIso } from "../domain/dates";
 import { auditStmt, type EntityType } from "../services/audit";
+import { songNameSql } from "../domain/song";
 
 export const TRASH_TYPES = ["release", "song", "step", "task", "vendor", "commission", "tool"] as const;
 export type TrashType = (typeof TRASH_TYPES)[number];
@@ -15,7 +16,7 @@ const BY = "CASE WHEN u.id IS NULL THEN NULL WHEN u.circle_name != '' THEN u.cir
 const LIST_SQL: Record<TrashType, string> = {
   release: `SELECT 'release' AS type, x.id, x.title AS name, '' AS parent, x.deleted_at, ${BY}
     FROM releases x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
-  song: `SELECT 'song' AS type, x.id, x.title AS name, r.title AS parent, x.deleted_at, ${BY}
+  song: `SELECT 'song' AS type, x.id, ${songNameSql("x")} AS name, r.title AS parent, x.deleted_at, ${BY}
     FROM songs x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
   step: `SELECT 'step' AS type, x.id, x.name AS name, r.title AS parent, x.deleted_at, ${BY}
     FROM release_steps x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,

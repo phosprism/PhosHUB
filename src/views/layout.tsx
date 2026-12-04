@@ -3,7 +3,7 @@ import type { Flash, User } from "../env";
 import { nameOf } from "../env";
 import { Csrf, Icon } from "./ui";
 
-export const ASSET_VERSION = "5";
+export const ASSET_VERSION = "6";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+JP:wght@400;500&display=swap";
 

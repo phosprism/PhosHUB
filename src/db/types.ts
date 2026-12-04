@@ -20,6 +20,8 @@ export type Step = {
   name: string;
   sort_order: number;
   duration_days: number | null;
+  /** 日付で決めた締切。入っていれば逆算より優先する */
+  due_date: string | null;
 };
 
 export type Song = {
