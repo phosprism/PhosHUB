@@ -218,7 +218,7 @@ dl.props dd { margin: 0; }
   }
   .main { padding: 16px 16px 96px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     background: var(--card); border-top: 1px solid var(--line);
@@ -286,3 +286,39 @@ fieldset.field > legend { padding: 0; margin-bottom: 6px; font-size: 13px; color
 .disclose summary { cursor: pointer; font-size: 13px; color: var(--text-2); width: fit-content; }
 .disclose[open] summary { margin-bottom: 8px; }
 .song .ext { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+
+/* 議事録・決定事項・アクションアイテム */
+.tag-link:hover { text-decoration: none; background: var(--line-strong); }
+.decision-item .tags { margin-top: 4px; }
+/* 有効は目立たせず、置き換わったものだけ文字を薄くする */
+.tag.decision-active { background: rgba(14, 116, 144, 0.1); color: var(--accent-ink); }
+.tag.decision-changed, .tag.decision-revoked { background: transparent; border: 1px solid var(--line-strong); color: var(--muted); }
+.tag.action-done { color: var(--done); }
+.tag.action-cancelled { background: transparent; border: 1px solid var(--line-strong); color: var(--muted); }
+.notice { padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); color: var(--text-2); }
+.filter-check { align-self: center; height: 40px; }
+.mono-area { font-family: var(--mono); font-size: 13px; line-height: 20px; }
+.timeline { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--line-strong); }
+.timeline li { position: relative; padding: 6px 0 6px 16px; }
+.timeline li::before { content: ""; position: absolute; left: -4px; top: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--meter-off); }
+.timeline li.current::before { background: var(--accent); }
+.timeline strong { font-weight: 500; }
+
+/* 議事録の本文(Markdown) */
+.md { line-height: 24px; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 20px 0 8px; font-size: 16px; line-height: 24px; }
+.md h1 { font-size: 18px; }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md table { margin: 0 0 12px; }
+.md ul, .md ol { padding-left: 24px; }
+.md li + li { margin-top: 2px; }
+.md blockquote { padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--text-2); }
+.md code { font-family: var(--mono); font-size: 13px; padding: 1px 4px; border-radius: 4px; background: var(--raised); }
+.md pre { padding: 12px 16px; border-radius: 8px; background: var(--raised); overflow-x: auto; }
+.md pre code { padding: 0; background: none; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md th, .md td { padding: 6px 12px; border: 1px solid var(--line-strong); text-align: left; }
+.md th { font-weight: 500; background: var(--raised); }
+.md hr { border: 0; border-top: 1px solid var(--line-strong); margin: 16px 0; }
+.md strong { font-weight: 600; }

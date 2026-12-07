@@ -29,6 +29,9 @@ import admin from "./routes/admin";
 import me from "./routes/me";
 import vendors from "./routes/vendors";
 import commissions from "./routes/commissions";
+import meetings from "./routes/meetings";
+import decisions from "./routes/decisions";
+import actionItems from "./routes/actionItems";
 
 const app = new Hono<AppEnv>();
 
@@ -259,6 +262,9 @@ app.route("/", admin);
 app.route("/", me);
 app.route("/", vendors);
 app.route("/", commissions);
+app.route("/", meetings);
+app.route("/", decisions);
+app.route("/", actionItems);
 
 app.notFound((c) =>
   c.html(

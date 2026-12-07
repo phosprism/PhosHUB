@@ -27,6 +27,7 @@ class FakeStatement {
 export function createFakeD1() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON"); // D1 と同じく外部キーを効かせる
+  db.limits.compoundSelect = 5; // D1 は UNION でつなげる SELECT を5つまでしか許さない
   const dir = join(import.meta.dirname, "../../migrations");
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) db.exec(readFileSync(join(dir, f), "utf8"));
   const d1 = {

@@ -75,3 +75,31 @@ INSERT INTO commission_payments (commission_id, amount, payment_due_date, update
   (1, 30000, '2027-02-28', '2026-12-01T00:00:00Z'),
   (2, 10000, '2027-01-31', '2026-12-01T00:00:00Z'),
   (3, NULL, NULL, '2026-12-01T00:00:00Z');
+
+-- フェーズ3: 会議、決定事項、アクションアイテム(すべて架空)
+INSERT INTO meetings (id, held_on, title, agenda, body_md, guests, created_at, created_by, updated_at, updated_by) VALUES
+  (1, '2026-11-20', '架空アレンジ集の方針会議', '曲数、頒布価格、ジャケットの依頼先',
+   '## 曲数\n\n- 3曲で進める\n- ボーカル曲は1曲だけ\n\n## 頒布価格\n\n500円で出す。CD の原価は見積もりを取ってから見直す。\n\n## ジャケット\n\n架空イラストレーターB さんに打診する。', '',
+   '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  (2, '2026-12-04', '定例', '進み具合の確認', '頒布価格を見直した。詳細は決定事項を参照。', 'ゲスト歌手A',
+   '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1);
+UPDATE meetings SET body_md = replace(body_md, '\n', char(10));
+
+INSERT INTO meeting_attendees (meeting_id, user_id) VALUES (1, 1), (1, 2), (1, 3), (2, 1), (2, 3);
+
+INSERT INTO decisions (id, content, detail_md, decided_on, kind, supersedes_id, meeting_id, created_at, created_by, updated_at, updated_by) VALUES
+  (1, '架空アレンジ集 Vol.1 は3曲入りにする', '', '2026-11-20', 'new', NULL, 1, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  (2, '頒布価格は500円にする', '', '2026-11-20', 'new', NULL, 1, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  (3, '頒布価格は700円にする', 'CD の見積もりが想定より高かったため。', '2026-12-04', 'change', 2, 2, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1),
+  (4, 'ジャケットは架空イラストレーターB さんに依頼する', '', '2026-11-20', 'new', NULL, 1, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  (5, '特典のポストカードを付ける', '', '2026-11-20', 'new', NULL, 1, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  (6, '「特典のポストカードを付ける」を取りやめる', '', '2026-12-04', 'revoke', 5, 2, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1);
+
+INSERT INTO decision_tags (decision_id, tag) VALUES (1, '曲数'), (2, '価格'), (3, '価格'), (4, 'ジャケット'), (5, '特典'), (6, '特典');
+INSERT INTO decision_releases (decision_id, release_id) VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1);
+
+INSERT INTO action_items (content, assignee_id, due_date, status, meeting_id, decision_id, created_at, created_by, updated_at, updated_by) VALUES
+  ('CD プレスの見積もりを2社から取る', 1, '2026-11-30', 'done', 1, 2, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  ('架空イラストレーターB さんに打診する', 2, '2026-11-27', 'done', 1, 4, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
+  ('頒布価格を告知文に反映する', 3, '2026-12-14', 'open', 2, 3, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1),
+  ('次回の定例の日程を決める', NULL, NULL, 'open', 2, NULL, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1);

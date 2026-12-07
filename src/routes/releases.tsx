@@ -38,6 +38,8 @@ import {
   type StepInput,
 } from "../db/production";
 import type { Release, Song, SongOriginal, Step, TaskView } from "../db/types";
+import { decisionsForRelease } from "../db/minutes";
+import { DecisionList } from "../views/minutes";
 import { listActiveUsers } from "../db/users";
 import { listCommissionsFor } from "../db/commissions";
 import type { CommissionView } from "../db/types";
@@ -443,12 +445,13 @@ app.get("/releases/:id", async (c) => {
   if (!r) return notFound(c);
   const db = c.env.DB;
   const today = todayJst();
-  const [steps, songs, tasks, users, commissions] = await Promise.all([
+  const [steps, songs, tasks, users, commissions, decisions] = await Promise.all([
     listSteps(db, r.id),
     listSongs(db, r.id),
     listReleaseTasks(db, r.id),
     listActiveUsers(db),
     listCommissionsFor(db, { releaseId: r.id }),
+    decisionsForRelease(db, r.id),
   ]);
   const [originals, sugg] = await Promise.all([listOriginals(db, songs.map((s) => s.id)), originalSuggestions(db)]);
   const releaseTasks = tasks.filter((t) => t.song_id === null);
@@ -651,6 +654,18 @@ app.get("/releases/:id", async (c) => {
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>関連する決定事項</h2>
+          <a class="small" href={`/decisions?release=${r.id}&history=1`}>
+            変更前のものも見る
+          </a>
+        </div>
+        <div class="card">
+          <DecisionList list={decisions} releases={new Map([[r.id, r.title]])} empty="この作品に紐づく決定事項はありません。" />
         </div>
       </section>
     </>,

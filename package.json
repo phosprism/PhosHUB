@@ -15,10 +15,12 @@
   },
   "dependencies": {
     "hono": "^4.13.23",
+    "markdown-it": "^14.3.3",
     "oauth4webapi": "^3.8.9"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.11",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",

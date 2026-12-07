@@ -266,7 +266,7 @@ app.post("/admin/tools/:id/delete", async (c) => {
 
 /* ---------- 操作ログ ---------- */
 
-const ENTITY_LABEL: Record<string, string> = { release: "作品", step: "工程", song: "楽曲", task: "タスク", tool: "ツール", member: "メンバー", vendor: "取引先", commission: "外注依頼" };
+const ENTITY_LABEL: Record<string, string> = { release: "作品", step: "工程", song: "楽曲", task: "タスク", tool: "ツール", member: "メンバー", vendor: "取引先", commission: "外注依頼", meeting: "会議", decision: "決定事項", action_item: "アクションアイテム" };
 const ACTION_LABEL: Record<string, string> = { create: "作成", update: "変更", delete: "削除", restore: "復元", status: "ステータス" };
 
 app.get("/admin/audit", async (c) => {
@@ -443,7 +443,8 @@ app.post("/admin/trash/:type/:id/restore", async (c) => {
   if (!isTrashType(type) || id === null) return notFound(c);
   const row = await getTrash(c.env.DB, type, id);
   if (!row) return back(c, "/admin/trash", "error", "元に戻せるデータが見つかりません。親のデータが削除されているときは、先に親を戻してください。");
-  await restore(c.env.DB, c.get("user").id, row);
+  const failed = await restore(c.env.DB, c.get("user").id, row);
+  if (failed) return back(c, "/admin/trash", "error", failed);
   const hint = type === "song" || type === "step" ? "締切が空のタスクがあれば、作品の「締切を見直す」から入れてください。" : "";
   return back(c, "/admin/trash", "ok", `${TRASH_LABEL[type]}「${row.name}」を元に戻しました。${hint}`);
 });

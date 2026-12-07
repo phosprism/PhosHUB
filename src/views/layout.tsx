@@ -3,7 +3,7 @@ import type { Flash, User } from "../env";
 import { nameOf } from "../env";
 import { Csrf, Icon } from "./ui";
 
-export const ASSET_VERSION = "6";
+export const ASSET_VERSION = "7";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+JP:wght@400;500&display=swap";
 
@@ -58,6 +58,9 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
     { href: "/", label: "ホーム", icon: "home" },
     { href: "/tasks", label: "タスク", icon: "tasks" },
     { href: "/releases", label: "作品", icon: "disc", match: ["/releases", "/songs"] },
+    { href: "/meetings", label: "会議", icon: "meeting" },
+    { href: "/decisions", label: "決定事項", icon: "decision" },
+    { href: "/action-items", label: "アクションアイテム", icon: "action" },
     { href: "/commissions", label: "外注依頼", icon: "briefcase" },
     { href: "/vendors", label: "取引先", icon: "contact" },
   ];
@@ -68,7 +71,12 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
     { href: "/admin/trash", label: "削除したデータ", icon: "trash" },
   ];
   // スマホのタブバーは4つと「その他」まで。外注はその他から開く
-  const tabs: NavItem[] = [...main.slice(0, 3), { href: "/more", label: "その他", icon: "more", match: ["/more", "/me", "/admin", "/commissions", "/vendors"] }];
+  // スマホのタブは5つまで。会議・アクションアイテム・外注まわりは「その他」から開く
+  const tabs: NavItem[] = [
+    ...main.slice(0, 3),
+    { href: "/decisions", label: "決定事項", icon: "decision" },
+    { href: "/more", label: "その他", icon: "more", match: ["/more", "/me", "/admin", "/meetings", "/action-items", "/commissions", "/vendors"] },
+  ];
   return (
     <html lang="ja">
       <Head title={title} />

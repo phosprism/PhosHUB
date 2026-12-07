@@ -100,3 +100,8 @@ export async function adminOnly(c: Ctx, next: Next) {
   }
   await next();
 }
+
+/** 操作のあとに戻る先。ほかのサイトへ飛ばされないように、PhosHUB の中のパスだけを通す */
+export function localPath(v: string, fallback: string): string {
+  return /^\/(?!\/)[A-Za-z0-9\-/?=&_.%]*$/.test(v) ? v : fallback;
+}
