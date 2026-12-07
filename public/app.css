@@ -490,3 +490,10 @@ body:has(.modal[open]) { overflow: hidden; }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .pending-head { padding: 16px 24px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0.1px; color: var(--md-primary); }
 .list-item .amount { font-family: var(--mono); font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+
+/* メンバーの取り込み。行のどこを押しても選べるようにする */
+.pick { cursor: pointer; }
+.pick-off { cursor: default; }
+.pick-space { width: 18px; flex: none; }
+.pick .tags { margin-top: 4px; }
+.list-item.pick { flex-wrap: nowrap; }

@@ -4,7 +4,9 @@ import type { AppEnv, User } from "../env";
 import { nameOf } from "../env";
 import { isDate } from "../domain/dates";
 import { checkMemberChange, effectiveRole, parseAdminIds, type MemberChange } from "../domain/perm";
-import { getUser, listUsers, setDisabled, setRole } from "../db/users";
+import { getUser, importMembers, listUsers, setDisabled, setRole } from "../db/users";
+import { importCandidates, leavers } from "../domain/discord";
+import { fetchGuild } from "../services/discord";
 import { createTool, deleteTool, getTool, listTools, updateTool, type ToolInput } from "../db/tools";
 import { listAudit } from "../db/audit";
 import { TRASH_LABEL, TRASH_TYPES, getTrash, listTrash, restore, type TrashType } from "../db/trash";
@@ -35,7 +37,12 @@ app.get("/admin/members", async (c) => {
       <div class="page-head">
         <div>
           <h1>メンバー</h1>
-          <div class="meta">PhosSSO でログインした人は、メンバーとして自動で登録されます。</div>
+          <div class="meta">PhosSSO でログインした人は、メンバーとして自動で登録されます。まだログインしていない人は、Discord のサーバーから取り込めます。</div>
+        </div>
+        <div class="actions">
+          <a class="btn" href="/admin/members/import">
+            Discord から取り込む
+          </a>
         </div>
       </div>
       <div class="table-wrap">
@@ -121,6 +128,132 @@ app.post("/admin/members/:id/role", async (c) => {
 });
 app.post("/admin/members/:id/disable", (c) => memberChange(c, { kind: "disable" }));
 app.post("/admin/members/:id/enable", (c) => memberChange(c, { kind: "enable" }));
+
+/* ---------- Discord のサーバーからの取り込み ---------- */
+
+app.get("/admin/members/import", async (c) => {
+  const guild = await fetchGuild(c.env);
+  const head = (
+    <div class="page-head">
+      <div>
+        <div class="crumb">
+          <a href="/admin/members">メンバー</a>
+        </div>
+        <h1>Discord から取り込む</h1>
+        <div class="meta">サークルの Discord サーバーにいる人の一覧です。取り込む人を選んでください。</div>
+      </div>
+    </div>
+  );
+  if (!guild.ok) {
+    return render(
+      c,
+      "Discord から取り込む",
+      <>
+        {head}
+        <div class="notice">{guild.error}</div>
+      </>,
+    );
+  }
+  const users = await listUsers(c.env.DB);
+  const list = importCandidates(guild.members, guild.roles, users);
+  const stops = leavers(users, guild.members, parseAdminIds(c.env.ADMIN_DISCORD_IDS), c.get("user").discord_id);
+  const fresh = list.filter((m) => m.state === "new").length;
+  const confirm = stops.length > 0 ? `サーバーにいない ${stops.length}人の利用を止めます。よろしいですか。` : undefined;
+  return render(
+    c,
+    "Discord から取り込む",
+    <>
+      {head}
+      <form method="post" action="/admin/members/import" data-confirm={confirm}>
+        <Csrf token={c.get("csrf")} />
+        <section class="section" style="margin-top:0">
+          <div class="section-head">
+            <h2>サーバーのメンバー</h2>
+            <span class="small muted">{`${list.length}人 ・未登録 ${fresh}人`}</span>
+          </div>
+          <div class="card">
+            {list.length === 0 ? (
+              <Empty text="サーバーにメンバーがいません。" />
+            ) : (
+              <div class="list">
+                {list.map((m) => (
+                  <label class={`list-item pick${m.state === "new" ? "" : " pick-off"}`}>
+                    {m.state === "new" ? <input type="checkbox" name="discord_id" value={m.discordId} /> : <span class="pick-space" />}
+                    {m.avatarUrl ? <img class="avatar" src={m.avatarUrl} alt="" width="32" height="32" /> : <span class="avatar" />}
+                    <div class="grow">
+                      <div class="title">{m.name}</div>
+                      <div class="meta mono">{m.username}</div>
+                      {m.roles.length > 0 ? (
+                        <div class="tags">
+                          {m.roles.map((r) => (
+                            <span class="tag">{r}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    {m.state === "active" ? <span class="tag">登録済み</span> : m.state === "disabled" ? <span class="tag">利用停止中</span> : null}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+        {stops.length > 0 ? (
+          <section class="section">
+            <div class="section-head">
+              <h2>サーバーにいないメンバー</h2>
+              <span class="small muted">{`${stops.length}人`}</span>
+            </div>
+            <p class="small muted">取り込むと、この人たちの利用を止めます。サーバーに戻ったら、メンバーの画面で利用を再開できます。</p>
+            <div class="card">
+              <div class="list">
+                {stops.map((u) => (
+                  <div class="list-item">
+                    <div class="grow">
+                      <div class="title">{nameOf(u)}</div>
+                      <div class="meta mono">{u.username || u.discord_id}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+        {fresh > 0 || stops.length > 0 ? (
+          <div class="actions" style="margin-top:24px">
+            <button type="submit" class="btn btn-primary">
+              取り込む
+            </button>
+            <a class="btn btn-ghost" href="/admin/members">
+              やめる
+            </a>
+          </div>
+        ) : (
+          <p class="small muted" style="margin-top:16px">
+            取り込める人はいません。
+          </p>
+        )}
+      </form>
+    </>,
+  );
+});
+
+app.post("/admin/members/import", async (c) => {
+  const picked = new Set((await readForm(c)).all("discord_id"));
+  // 画面を開いたあとに変わっているかもしれないので、Discord から読み直して決める
+  const guild = await fetchGuild(c.env);
+  if (!guild.ok) return back(c, "/admin/members/import", "error", guild.error);
+  const db = c.env.DB;
+  const users = await listUsers(db);
+  const adds = importCandidates(guild.members, guild.roles, users)
+    .filter((m) => m.state === "new" && picked.has(m.discordId))
+    .map((m) => ({ discord_id: m.discordId, display_name: m.name, username: m.username, avatar_url: m.avatarUrl }));
+  const stops = leavers(users, guild.members, parseAdminIds(c.env.ADMIN_DISCORD_IDS), c.get("user").discord_id);
+  if (adds.length === 0 && stops.length === 0) return back(c, "/admin/members/import", "error", "取り込む人を選んでください。");
+  await importMembers(db, c.get("user").id, adds, stops);
+  const parts = [adds.length > 0 ? `${adds.length}人を取り込みました` : "", stops.length > 0 ? `${stops.length}人の利用を止めました` : ""].filter(Boolean);
+  return back(c, "/admin/members", "ok", `${parts.join("。")}。`);
+});
 
 /* ---------- ツール一覧 ---------- */
 

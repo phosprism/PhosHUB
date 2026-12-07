@@ -73,6 +73,8 @@ npm run deploy               # 本番へデプロイ(wrangler deploy)
 | `PHOSSSO_CLIENT_SECRET` | secret | PhosSSO のクライアントシークレット |
 | `SESSION_SECRET` | secret | セッション Cookie の署名鍵(32バイト以上) |
 | `ADMIN_DISCORD_IDS` | secret | 初期の管理者の Discord ID(カンマ区切り)。ここにある人は常に管理者になる。ID はリポジトリに書かない |
+| `DISCORD_BOT_TOKEN` | secret | フォスプリ bot のトークン。メンバーの取り込みにだけ使う |
+| `DISCORD_GUILD_ID` | secret | サークルの Discord サーバーの ID |
 | `AUTH_MODE` | ローカルのみ | `dev` で開発用ログインを有効にする |
 
 - シークレットは `npx wrangler secret put <名前>` で登録し、ローカルでは `.dev.vars` に書く。`.dev.vars` はコミットしない(.gitignore 済み)

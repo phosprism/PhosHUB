@@ -68,3 +68,45 @@ export async function setCircleName(db: D1Database, user: User, circleName: stri
     }),
   ]);
 }
+
+export type NewMember = { discord_id: string; display_name: string; username: string; avatar_url: string };
+
+/**
+ * Discord のサーバーから選んだ人をメンバーとして登録し、サーバーにいない人の利用を止める。
+ * まだログインしていない人も担当者に選べるようにするため。登録した人が初めてログインすると、
+ * 表示名とアバターは PhosSSO の値で上書きされる
+ */
+export async function importMembers(db: D1Database, actorId: number, adds: NewMember[], stops: User[]) {
+  const now = nowIso();
+  const stmts: D1PreparedStatement[] = [];
+  for (const m of adds) {
+    stmts.push(
+      db
+        .prepare("INSERT INTO users (discord_id, display_name, username, avatar_url, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)")
+        .bind(m.discord_id, m.display_name, m.username, m.avatar_url, now, now),
+      auditStmt(db, {
+        userId: actorId,
+        entityType: "member",
+        entityId: { sql: "(SELECT MAX(id) FROM users)" },
+        action: "create",
+        summary: `${m.display_name} を Discord のサーバーから取り込み`,
+        at: now,
+      }),
+    );
+  }
+  for (const u of stops) {
+    stmts.push(
+      db.prepare("UPDATE users SET disabled_at = ?, updated_at = ? WHERE id = ? AND disabled_at IS NULL").bind(now, now, u.id),
+      auditStmt(db, {
+        userId: actorId,
+        entityType: "member",
+        entityId: u.id,
+        action: "update",
+        summary: `${u.circle_name || u.display_name} がサーバーにいないため利用を停止`,
+        changes: { disabled_at: { from: null, to: now } },
+        at: now,
+      }),
+    );
+  }
+  if (stmts.length > 0) await db.batch(stmts);
+}

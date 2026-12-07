@@ -10,6 +10,10 @@ export type Env = {
   PHOSSSO_REDIRECT_URI?: string;
   SESSION_SECRET?: string;
   ADMIN_DISCORD_IDS?: string;
+  /** フォスプリ bot のトークン。メンバーの取り込みにだけ使う */
+  DISCORD_BOT_TOKEN?: string;
+  /** サークルの Discord サーバーの ID */
+  DISCORD_GUILD_ID?: string;
   /** dev のときだけ /dev/login を使える。本番の URL(https)では無視する */
   AUTH_MODE?: string;
 };
