@@ -73,7 +73,8 @@ Phos'Prism のメンバーが、新譜の制作進行、外注先・ゲストと
 3. 「取り込む」を押すと、Discord から読み直したうえで、選んだ未登録の人をメンバー(役割は「メンバー」)として登録する。名前はサーバーのニックネーム、表示名、ユーザー名の順に使う。初めてログインすると、表示名とアバターは PhosSSO の値で上書きする
 4. 同時に、サーバーにいない登録済みの人の利用を止める。`ADMIN_DISCORD_IDS` の人と、操作している本人は止めない。止める人がいるときは、画面に一覧を出し、押す前に確認する。サーバーに戻った人は、メンバーの画面で利用を再開する
 5. 取り込みは、ボタンを押したときだけ行う。cron では行わない
-6. 必要な設定は、secret の `DISCORD_BOT_TOKEN`(bot のトークン)と `DISCORD_GUILD_ID`(サークルのサーバーの ID)。bot には Discord Developer Portal で Server Members Intent をオンにしておく
+6. 取り込んでも本人には知らせない(PhosHUB のお知らせも Discord の DM も出さない)。取り込んだことは、管理者が Discord で直接伝える
+7. 必要な設定は、secret の `DISCORD_BOT_TOKEN`(bot のトークン)と `DISCORD_GUILD_ID`(サークルのサーバーの ID)。bot には Discord Developer Portal で Server Members Intent をオンにしておく
 
 ## 3. 機能要件
 
