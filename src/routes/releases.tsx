@@ -48,6 +48,9 @@ import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/stat
 import { back, clip, dateOrNull, daysOrNull, fixedDate, idParam, intOrNull, notFound, readForm, render, type Ctx, type Form } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
 import { songName } from "../domain/song";
+import { latestByCell } from "../domain/drive";
+import { listDriveFiles, type DriveFile } from "../db/drive";
+import { CellFile, DriveSection } from "../views/drive";
 
 const app = new Hono<AppEnv>();
 
@@ -358,6 +361,7 @@ function Matrix({
   tasks,
   originals,
   commissions,
+  files,
   today,
 }: {
   songs: Song[];
@@ -365,9 +369,11 @@ function Matrix({
   tasks: TaskView[];
   originals: SongOriginal[];
   commissions: CommissionView[];
+  files: DriveFile[];
   today: string;
 }) {
   const byKey = new Map(tasks.filter((t) => t.step_id !== null).map((t) => [`${t.song_id}:${t.step_id}`, t]));
+  const latest = latestByCell(files);
   return (
     <div class="matrix-wrap">
       <table class="matrix">
@@ -411,7 +417,8 @@ function Matrix({
                   const t = byKey.get(`${song.id}:${st.id}`);
                   if (!t) return <td />;
                   return (
-                    <td>
+                    <td class="cell-td">
+                      <CellFile f={latest.get(`${song.id}:${st.id}`)} />
                       <a class={cellState(t, today)} href={`/tasks/${t.id}`} data-step={st.name}>
                         <Status status={t.status} />
                         <span class={t.assignee_name ? "who" : "who none"}>{t.assignee_name ?? "担当未定"}</span>
@@ -434,13 +441,14 @@ app.get("/releases/:id", async (c) => {
   if (!r) return notFound(c);
   const db = c.env.DB;
   const today = todayJst();
-  const [steps, songs, tasks, users, commissions, decisions] = await Promise.all([
+  const [steps, songs, tasks, users, commissions, decisions, files] = await Promise.all([
     listSteps(db, r.id),
     listSongs(db, r.id),
     listReleaseTasks(db, r.id),
     listActiveUsers(db),
     listCommissionsFor(db, { releaseId: r.id }),
     decisionsForRelease(db, r.id),
+    listDriveFiles(db, r.id),
   ]);
   const [originals, sugg] = await Promise.all([listOriginals(db, songs.map((s) => s.id)), originalSuggestions(db)]);
   // 作品タスクを先に、楽曲タスクをトラック順にそのあとへ並べる
@@ -526,7 +534,7 @@ app.get("/releases/:id", async (c) => {
             <Empty text="まだ楽曲がありません。下のフォームから楽曲を追加してください。" />
           </div>
         ) : (
-          <Matrix songs={songs} steps={steps} tasks={tasks} originals={originals} commissions={commissions} today={today} />
+          <Matrix songs={songs} steps={steps} tasks={tasks} originals={originals} commissions={commissions} files={files} today={today} />
         )}
         <form method="post" action={`/releases/${r.id}/songs`} class="filters" style="margin-top:16px">
           <Csrf token={csrf} />
@@ -562,6 +570,8 @@ app.get("/releases/:id", async (c) => {
           </button>
         </form>
       </section>
+
+      <DriveSection r={r} files={files} songs={songs} steps={steps} csrf={csrf} />
 
       <section class="section">
         <h2>作品タスクと楽曲タスク</h2>

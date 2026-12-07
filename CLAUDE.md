@@ -22,7 +22,7 @@ PhosSSO、Phos会計と同じ構成にする。
 | Markdown | `markdown-it`(`html: false`)。議事録の本文を表示するときだけ使う |
 | テスト | vitest。D1 は Node 組み込みの SQLite(`node:sqlite`)に migrations を適用して、D1 の代わりに使う |
 
-フロントエンドのフレームワークは使わない。画面はフォームの POST とリダイレクトで動かし、JS は確認ダイアログ、締切の提案の差分表示、絞り込みの自動送信などに限る。R2 と KV は v1 では使わない(ファイルは外部ストレージの URL で持つ)。
+フロントエンドのフレームワークは使わない。画面はフォームの POST とリダイレクトで動かし、JS は確認ダイアログ、締切の提案の差分表示、絞り込みの自動送信などに限る。R2 と KV は v1 では使わない。ファイルは Google Drive などの外部ストレージに置き、PhosHUB は URL とファイルの一覧だけを持つ。
 
 ## ディレクトリ
 
@@ -75,6 +75,7 @@ npm run deploy               # 本番へデプロイ(wrangler deploy)
 | `ADMIN_DISCORD_IDS` | secret | 初期の管理者の Discord ID(カンマ区切り)。ここにある人は常に管理者になる。ID はリポジトリに書かない |
 | `DISCORD_BOT_TOKEN` | secret | フォスプリ bot のトークン。メンバーの取り込みにだけ使う |
 | `DISCORD_GUILD_ID` | secret | サークルの Discord サーバーの ID |
+| `GOOGLE_API_KEY` | secret | Google Drive のファイルの一覧を読む API キー。使える API を Drive API だけに制限する |
 | `AUTH_MODE` | ローカルのみ | `dev` で開発用ログインを有効にする |
 
 - シークレットは `npx wrangler secret put <名前>` で登録し、ローカルでは `.dev.vars` に書く。`.dev.vars` はコミットしない(.gitignore 済み)

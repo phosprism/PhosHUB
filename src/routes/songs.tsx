@@ -1,5 +1,7 @@
 // 楽曲(詳細・編集・削除)
 import { Hono } from "hono";
+import { listDriveFiles } from "../db/drive";
+import { SongFiles } from "../views/drive";
 import type { AppEnv } from "../env";
 import { todayJst } from "../domain/dates";
 import {
@@ -45,13 +47,14 @@ app.get("/songs/:id", async (c) => {
   const db = c.env.DB;
   const r = await getRelease(db, song.release_id);
   if (!r) return notFound(c);
-  const [steps, tasks, originals, credits, commissions, users] = await Promise.all([
+  const [steps, tasks, originals, credits, commissions, users, files] = await Promise.all([
     listSteps(db, r.id),
     listReleaseTasks(db, r.id),
     listOriginals(db, [song.id]),
     listCredits(db, [song.id]),
     listCommissionsFor(db, { songId: song.id }),
     listActiveUsers(db),
+    listDriveFiles(db, r.id),
   ]);
   const mine = tasks.filter((t) => t.song_id === song.id && t.step_id !== null);
   const own = tasks.filter((t) => t.song_id === song.id && t.step_id === null);
@@ -145,6 +148,7 @@ app.get("/songs/:id", async (c) => {
           )}
         </div>
       </section>
+      {r.drive_folder_id ? <SongFiles song={song} files={files} steps={steps} releaseId={r.id} /> : null}
       <section class="section">
         <h2>楽曲タスク</h2>
         <div class="card">

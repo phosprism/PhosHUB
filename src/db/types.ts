@@ -9,6 +9,8 @@ export type Release = {
   status: ReleaseStatus;
   buffer_days: number;
   memo: string;
+  drive_folder_id: string | null;
+  drive_synced_at: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

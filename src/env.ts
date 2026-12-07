@@ -14,6 +14,8 @@ export type Env = {
   DISCORD_BOT_TOKEN?: string;
   /** サークルの Discord サーバーの ID */
   DISCORD_GUILD_ID?: string;
+  /** Drive のフォルダを読む Google の API キー。Drive API だけに制限しておく */
+  GOOGLE_API_KEY?: string;
   /** dev のときだけ /dev/login を使える。本番の URL(https)では無視する */
   AUTH_MODE?: string;
 };

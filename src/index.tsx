@@ -33,6 +33,7 @@ import meetings from "./routes/meetings";
 import decisions from "./routes/decisions";
 import actionItems from "./routes/actionItems";
 import notifications from "./routes/notifications";
+import drive from "./routes/drive";
 import { listNotifications, unreadCount } from "./db/notifications";
 import { runDueNotifications } from "./services/notify";
 
@@ -281,6 +282,7 @@ app.route("/", meetings);
 app.route("/", decisions);
 app.route("/", actionItems);
 app.route("/", notifications);
+app.route("/", drive);
 
 app.notFound((c) =>
   c.html(
