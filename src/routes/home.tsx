@@ -94,7 +94,7 @@ app.get("/", async (c) => {
     c,
     "PhosHUB",
     <>
-      <div class="page-head">
+      <div class="page-head hero">
         <div>
           <h1>ホーム</h1>
           <div class="meta">{formatLong(today)}</div>

@@ -100,8 +100,8 @@ PhosSSO に合わせる。
 
 - **日本語の文章は、書くたびに natural-japanese スキル(https://github.com/coji/natural-japanese)を通す。** 対象は、画面の文言、CLAUDE.md・DESIGN.md・`docs/` の文書、コミットメッセージ、人間への報告。画面の文言はコードに散らばっているので、日本語の文字列を抜き出したテキストを作業用のディレクトリに作って lint にかける
   - この環境には `uv` がない。スキルのスクリプトは、依存ライブラリ(`sudachipy`、`sudachidict-core`)を作業用のディレクトリに `pip install --target` で入れ、`PYTHONPATH` を通して `python3` で動かす
-- **画面の見た目は、unslop スキル(https://github.com/heydamir/unslop)を通して決める。** `docs/ui.md` はこのスキルの手順で作り、画面を足したり直したりしたら、スキルのチェックリストで確かめる
-- どちらのスキルも `~/.claude/skills/` に入っている
+- **画面の見た目は Material 3 Expressive に合わせる。** 値は m3-expressive スキル(https://github.com/abhixv/google-m3-expressive-design-skill)の資料から取り、`docs/ui.md` に書く。資料に値がないものは「PhosHUB で決めたこと」として分けて書く
+- natural-japanese は `~/.claude/skills/` に入っている
 
 ## Git とデプロイの運用
 

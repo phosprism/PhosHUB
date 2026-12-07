@@ -5,16 +5,16 @@ import { Csrf, Icon } from "./ui";
 import type { Notification } from "../db/notifications";
 import { NotificationList } from "./notifications";
 
-export const ASSET_VERSION = "9";
+export const ASSET_VERSION = "10";
 
-const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+JP:wght@400;500&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Roboto+Mono&display=swap";
 
 function Head({ title }: { title: string }) {
   return (
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-      <meta name="theme-color" content="#fafafa" />
+      <meta name="theme-color" content="#f5fafd" />
       <title>{title === "PhosHUB" ? title : `${title} | PhosHUB`}</title>
       <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
       <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -191,7 +191,9 @@ export function Page({ title, path, user, admin, csrf, flash, unread, notes, chi
           <nav class="tabbar" aria-label="タブ">
             {tabs.map((n) => (
               <a href={n.href} aria-current={isActive(n, path) ? "page" : undefined}>
-                <Icon name={n.icon} size={18} />
+                <span class="tab-indicator">
+                  <Icon name={n.icon} size={24} />
+                </span>
                 {n.label}
               </a>
             ))}
