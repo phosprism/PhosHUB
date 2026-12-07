@@ -14,6 +14,7 @@ import {
   listTasks,
   setTaskStatus,
   stepsForSchedule,
+  isNamedTask,
   taskLabel,
   updateTask,
   type TaskFilter,
@@ -206,7 +207,7 @@ app.get("/tasks/:id", async (c) => {
   if (!r) return notFound(c);
   const today = todayJst();
   const csrf = c.get("csrf");
-  const isReleaseTask = t.song_id === null;
+  const named = isNamedTask(t);
   const suggested = suggestionFor(t, r.submission_deadline, r.buffer_days, stepsForSchedule(steps));
   const hint = startHint(t.due_date, t.step_duration);
   // 利用を止めた人が担当のままでも、選択肢から消えないようにする
@@ -226,7 +227,7 @@ app.get("/tasks/:id", async (c) => {
               </>
             ) : null}
           </div>
-          <h1>{isReleaseTask ? t.title : t.step_name}</h1>
+          <h1>{named ? t.title : t.step_name}</h1>
           <div class="meta">
             <Status status={t.status} /> <Due due={t.due_date} today={today} done={t.status === "done"} />
           </div>
@@ -244,10 +245,10 @@ app.get("/tasks/:id", async (c) => {
 
       <form method="post" action={`/tasks/${t.id}`} class="form card card-body section">
         <Csrf token={csrf} />
-        {isReleaseTask ? (
+        {named ? (
           <label class="field">
             <span>
-              作品タスクの名前<span class="req">必須</span>
+              タスクの名前<span class="req">必須</span>
             </span>
             <input type="text" name="title" value={t.title} required maxlength={60} />
           </label>
@@ -279,7 +280,7 @@ app.get("/tasks/:id", async (c) => {
               {hint ? ` 着手の目安は ${formatLong(hint)} です。` : ""}
             </span>
           </label>
-          {isReleaseTask ? (
+          {named ? (
             <label class="field">
               <span>入稿締切の何日前</span>
               <input type="number" name="days_before_deadline" min="0" max="365" value={t.days_before_deadline !== null ? String(t.days_before_deadline) : ""} />
@@ -332,10 +333,10 @@ app.get("/tasks/:id", async (c) => {
         )}
       </section>
 
-      {isReleaseTask ? (
+      {named ? (
         <section class="section">
-          <h2>作品タスクの削除</h2>
-          <PostButton action={`/tasks/${t.id}/delete`} csrf={csrf} label="削除する" kind="btn-danger" confirm={`作品タスク「${t.title}」を削除します。よろしいですか。`} />
+          <h2>タスクの削除</h2>
+          <PostButton action={`/tasks/${t.id}/delete`} csrf={csrf} label="削除する" kind="btn-danger" confirm={`タスク「${t.title}」を削除します。よろしいですか。`} />
         </section>
       ) : null}
     </>,
@@ -348,14 +349,14 @@ app.post("/tasks/:id", async (c) => {
   const db = c.env.DB;
   const to = `/tasks/${t.id}`;
   const f = await readForm(c);
-  const isReleaseTask = t.song_id === null;
-  const title = isReleaseTask ? clip(f.get("title"), 60) : t.title;
-  if (isReleaseTask && !title) return back(c, to, "error", "作品タスクの名前を入れてください。");
+  const named = isNamedTask(t);
+  const title = named ? clip(f.get("title"), 60) : t.title;
+  if (named && !title) return back(c, to, "error", "タスクの名前を入れてください。");
   const rawDue = f.get("due_date");
   const due_date = dateOrNull(rawDue);
   if (rawDue && !due_date) return back(c, to, "error", "締切の日付の形式が正しくありません。");
   let days_before_deadline = t.days_before_deadline;
-  if (isReleaseTask) {
+  if (named) {
     const raw = f.get("days_before_deadline");
     const n = raw === "" ? null : intOrNull(raw);
     if (raw !== "" && (n === null || n > 365)) return back(c, to, "error", "日数は 0〜365 の整数で入れてください。");
@@ -406,9 +407,9 @@ app.post("/tasks/:id/delete", async (c) => {
   const t = await loadTask(c);
   if (!t) return notFound(c);
   // 楽曲 × 工程のタスクは、工程か楽曲を消して消す
-  if (t.song_id !== null) return back(c, `/tasks/${t.id}`, "error", "楽曲と工程のタスクは削除できません。工程か楽曲を削除してください。");
+  if (!isNamedTask(t)) return back(c, `/tasks/${t.id}`, "error", "楽曲と工程のタスクは削除できません。工程か楽曲を削除してください。");
   await deleteTask(c.env.DB, c.get("user").id, t);
-  return back(c, `/releases/${t.release_id}`, "ok", `作品タスク「${t.title}」を削除しました。`);
+  return back(c, t.song_id !== null ? `/songs/${t.song_id}` : `/releases/${t.release_id}`, "ok", `タスク「${t.title}」を削除しました。`);
 });
 
 export default app;

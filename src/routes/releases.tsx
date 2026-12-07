@@ -19,6 +19,7 @@ import {
   deleteRelease,
   deleteStep,
   getRelease,
+  getSong,
   getStep,
   listOriginals,
   originalSuggestions,
@@ -44,7 +45,7 @@ import { listActiveUsers } from "../db/users";
 import { listCommissionsFor } from "../db/commissions";
 import type { CommissionView } from "../db/types";
 import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
-import { back, clip, dateOrNull, idParam, intOrNull, notFound, readForm, render, type Ctx, type Form } from "./helpers";
+import { back, clip, dateOrNull, daysOrNull, fixedDate, idParam, intOrNull, notFound, readForm, render, type Ctx, type Form } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
 import { songName } from "../domain/song";
 
@@ -70,18 +71,6 @@ function readRelease(f: Form): { ok: true; value: ReleaseInput } | { ok: false; 
     ok: true,
     value: { title, event_name: clip(f.get("event_name"), 100), event_date, submission_deadline, buffer_days, memo: clip(f.get("memo"), 2000) },
   };
-}
-
-function daysOrNull(v: string): number | null | "invalid" {
-  if (v === "") return null;
-  const n = intOrNull(v);
-  return n === null || n > 365 ? "invalid" : n;
-}
-
-/** 空欄は null、形式の誤りは "invalid" */
-function fixedDate(v: string): string | null | "invalid" {
-  if (v === "") return null;
-  return dateOrNull(v) ?? "invalid";
 }
 
 function readStepRows(f: Form): StepInput[] | "invalid" {
@@ -378,7 +367,7 @@ function Matrix({
   commissions: CommissionView[];
   today: string;
 }) {
-  const byKey = new Map(tasks.filter((t) => t.song_id !== null).map((t) => [`${t.song_id}:${t.step_id}`, t]));
+  const byKey = new Map(tasks.filter((t) => t.step_id !== null).map((t) => [`${t.song_id}:${t.step_id}`, t]));
   return (
     <div class="matrix-wrap">
       <table class="matrix">
@@ -454,7 +443,8 @@ app.get("/releases/:id", async (c) => {
     decisionsForRelease(db, r.id),
   ]);
   const [originals, sugg] = await Promise.all([listOriginals(db, songs.map((s) => s.id)), originalSuggestions(db)]);
-  const releaseTasks = tasks.filter((t) => t.song_id === null);
+  // 作品タスクを先に、楽曲タスクをトラック順にそのあとへ並べる
+  const releaseTasks = [...tasks.filter((t) => t.step_id === null && t.song_id === null), ...tasks.filter((t) => t.step_id === null && t.song_id !== null).sort((a, b) => (a.track_no ?? 999) - (b.track_no ?? 999) || a.id - b.id)];
   const done = tasks.filter((t) => t.status === "done").length;
   const csrf = c.get("csrf");
   const nextSongNo = Math.max(0, ...songs.map((s) => s.track_no ?? 0)) + 1;
@@ -574,10 +564,10 @@ app.get("/releases/:id", async (c) => {
       </section>
 
       <section class="section">
-        <h2>作品タスク</h2>
+        <h2>作品タスクと楽曲タスク</h2>
         <div class="card">
           {releaseTasks.length === 0 ? (
-            <Empty text="ジャケットやブックレットなど、楽曲に属さない作業をここに追加できます。" />
+            <Empty text="ジャケットやブックレットのような作品全体の作業と、工程にない楽曲ごとの作業をここに追加できます。" />
           ) : (
             <div class="list">
               {releaseTasks.map((t) => (
@@ -586,7 +576,10 @@ app.get("/releases/:id", async (c) => {
                     <a class="title" href={`/tasks/${t.id}`}>
                       {t.title}
                     </a>
-                    <div class="meta">{t.assignee_name ?? "担当未定"}</div>
+                    <div class="meta">
+                      {t.song_id !== null ? `${t.song_title} ・` : ""}
+                      {t.assignee_name ?? "担当未定"}
+                    </div>
                   </div>
                   <Due due={t.due_date} today={today} done={t.status === "done"} />
                   <Status status={t.status} />
@@ -598,9 +591,20 @@ app.get("/releases/:id", async (c) => {
         <form method="post" action={`/releases/${r.id}/tasks`} class="filters" style="margin-top:16px">
           <Csrf token={csrf} />
           <label class="field" style="flex:1;min-width:200px">
-            <span>作品タスクの名前</span>
+            <span>タスクの名前</span>
             <input type="text" name="title" required maxlength={60} placeholder="例: ジャケットイラスト" />
           </label>
+          {songs.length > 0 ? (
+            <label class="field">
+              <span>楽曲</span>
+              <select name="song_id">
+                <option value="">なし(作品全体)</option>
+                {songs.map((s) => (
+                  <option value={String(s.id)}>{songName(s.title)}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label class="field" style="max-width:160px">
             <span>入稿締切の何日前</span>
             <input type="number" name="days_before_deadline" min="0" max="365" />
@@ -620,7 +624,7 @@ app.get("/releases/:id", async (c) => {
           </label>
           <button type="submit" class="btn">
             <Icon name="plus" />
-            作品タスクを追加する
+            タスクを追加する
           </button>
         </form>
       </section>
@@ -694,7 +698,7 @@ app.post("/releases/:id/tasks", async (c) => {
   if (!r) return notFound(c);
   const f = await readForm(c);
   const title = clip(f.get("title"), 60);
-  if (!title) return back(c, `/releases/${r.id}`, "error", "作品タスクの名前を入れてください。");
+  if (!title) return back(c, `/releases/${r.id}`, "error", "タスクの名前を入れてください。");
   const d = daysOrNull(f.get("days_before_deadline"));
   if (d === "invalid") return back(c, `/releases/${r.id}`, "error", "日数は 0〜365 の整数で入れてください。");
   const due = fixedDate(f.get("due_date"));
@@ -702,8 +706,12 @@ app.post("/releases/:id/tasks", async (c) => {
   const assignee = intOrNull(f.get("assignee_id"));
   const users = await listActiveUsers(c.env.DB);
   const assignee_id = assignee !== null && users.some((u) => u.id === assignee) ? assignee : null;
-  await addReleaseTask(c.env.DB, c.get("user").id, r, { title, days_before_deadline: d, due_date: due, assignee_id });
-  return back(c, `/releases/${r.id}`, "ok", `作品タスク「${title}」を追加しました。`);
+  // 楽曲を選んだら、その楽曲の楽曲タスクにする。別の作品の楽曲や削除した楽曲は選べない
+  const sid = intOrNull(f.get("song_id"));
+  const song = sid === null ? null : await getSong(c.env.DB, sid);
+  if (sid !== null && (!song || song.release_id !== r.id)) return back(c, `/releases/${r.id}`, "error", "楽曲はこの作品のものから選んでください。");
+  await addReleaseTask(c.env.DB, c.get("user").id, r, { title, days_before_deadline: d, due_date: due, assignee_id }, song);
+  return back(c, `/releases/${r.id}`, "ok", song ? `「${songName(song.title)}」にタスク「${title}」を追加しました。` : `作品タスク「${title}」を追加しました。`);
 });
 
 /* ---------- 編集・ステータス・削除 ---------- */

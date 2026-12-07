@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { todayJst } from "../domain/dates";
 import {
+  addReleaseTask,
   deleteSong,
   getRelease,
   getSong,
@@ -19,7 +20,7 @@ import type { Song } from "../db/types";
 import { listActiveUsers } from "../db/users";
 import { listCommissionsFor } from "../db/commissions";
 import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL } from "../domain/status";
-import { back, clip, idParam, intOrNull, notFound, readForm, render, type Ctx } from "./helpers";
+import { back, clip, daysOrNull, fixedDate, idParam, intOrNull, notFound, readForm, render, type Ctx } from "./helpers";
 import { Csrf, Due, Empty, Icon, PostButton, Status } from "../views/ui";
 import { songName } from "../domain/song";
 
@@ -44,15 +45,18 @@ app.get("/songs/:id", async (c) => {
   const db = c.env.DB;
   const r = await getRelease(db, song.release_id);
   if (!r) return notFound(c);
-  const [steps, tasks, originals, credits, commissions] = await Promise.all([
+  const [steps, tasks, originals, credits, commissions, users] = await Promise.all([
     listSteps(db, r.id),
     listReleaseTasks(db, r.id),
     listOriginals(db, [song.id]),
     listCredits(db, [song.id]),
     listCommissionsFor(db, { songId: song.id }),
+    listActiveUsers(db),
   ]);
-  const mine = tasks.filter((t) => t.song_id === song.id);
+  const mine = tasks.filter((t) => t.song_id === song.id && t.step_id !== null);
+  const own = tasks.filter((t) => t.song_id === song.id && t.step_id === null);
   const today = todayJst();
+  const csrf = c.get("csrf");
   return render(
     c,
     songName(song.title),
@@ -142,6 +146,57 @@ app.get("/songs/:id", async (c) => {
         </div>
       </section>
       <section class="section">
+        <h2>楽曲タスク</h2>
+        <div class="card">
+          {own.length === 0 ? (
+            <Empty text="歌詞カードの用意のように、工程にないこの曲だけの作業をここに追加できます。" />
+          ) : (
+            <div class="list">
+              {own.map((t) => (
+                <div class="list-item">
+                  <div class="grow">
+                    <a class="title" href={`/tasks/${t.id}`}>
+                      {t.title}
+                    </a>
+                    <div class="meta">{t.assignee_name ?? "担当未定"}</div>
+                  </div>
+                  <Due due={t.due_date} today={today} done={t.status === "done"} />
+                  <Status status={t.status} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <form method="post" action={`/songs/${song.id}/tasks`} class="filters" style="margin-top:16px">
+          <Csrf token={csrf} />
+          <label class="field" style="flex:1;min-width:200px">
+            <span>タスクの名前</span>
+            <input type="text" name="title" required maxlength={60} placeholder="例: 歌詞カードの原稿" />
+          </label>
+          <label class="field" style="max-width:160px">
+            <span>入稿締切の何日前</span>
+            <input type="number" name="days_before_deadline" min="0" max="365" />
+          </label>
+          <label class="field" style="max-width:180px">
+            <span>または締切日</span>
+            <input type="date" name="due_date" />
+          </label>
+          <label class="field">
+            <span>担当者</span>
+            <select name="assignee_id">
+              <option value="">未定</option>
+              {users.map((u) => (
+                <option value={String(u.id)}>{u.circle_name || u.display_name}</option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" class="btn">
+            <Icon name="plus" />
+            タスクを追加する
+          </button>
+        </form>
+      </section>
+      <section class="section">
         <div class="section-head">
           <h2>外注依頼</h2>
           <a class="small" href={`/commissions/new?song=${song.id}`}>
@@ -171,6 +226,27 @@ app.get("/songs/:id", async (c) => {
       </section>
     </>,
   );
+});
+
+app.post("/songs/:id/tasks", async (c) => {
+  const song = await loadSong(c);
+  if (!song) return notFound(c);
+  const db = c.env.DB;
+  const r = await getRelease(db, song.release_id);
+  if (!r) return notFound(c);
+  const to = `/songs/${song.id}`;
+  const f = await readForm(c);
+  const title = clip(f.get("title"), 60);
+  if (!title) return back(c, to, "error", "タスクの名前を入れてください。");
+  const d = daysOrNull(f.get("days_before_deadline"));
+  if (d === "invalid") return back(c, to, "error", "日数は 0〜365 の整数で入れてください。");
+  const due = fixedDate(f.get("due_date"));
+  if (due === "invalid") return back(c, to, "error", "締切日の形式が正しくありません。");
+  const assignee = intOrNull(f.get("assignee_id"));
+  const users = await listActiveUsers(db);
+  const assignee_id = assignee !== null && users.some((u) => u.id === assignee) ? assignee : null;
+  await addReleaseTask(db, c.get("user").id, r, { title, days_before_deadline: d, due_date: due, assignee_id }, song);
+  return back(c, to, "ok", `タスク「${title}」を追加しました。`);
 });
 
 app.get("/songs/:id/edit", async (c) => {

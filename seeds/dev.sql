@@ -103,3 +103,7 @@ INSERT INTO action_items (content, assignee_id, due_date, status, meeting_id, de
   ('架空イラストレーターB さんに打診する', 2, '2026-11-27', 'done', 1, 4, '2026-11-20T12:00:00Z', 1, '2026-11-20T12:00:00Z', 1),
   ('頒布価格を告知文に反映する', 3, '2026-12-14', 'open', 2, 3, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1),
   ('次回の定例の日程を決める', NULL, NULL, 'open', 2, NULL, '2026-12-04T12:00:00Z', 1, '2026-12-04T12:00:00Z', 1);
+
+-- 楽曲タスク(工程のない、楽曲に付くタスク)
+INSERT INTO tasks (release_id, song_id, title, assignee_id, due_date, days_before_deadline, status, created_at, updated_at) VALUES
+  (1, 1, '歌詞カードの原稿', 3, '2027-02-13', 7, 'todo', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');

@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { todayJst } from "../domain/dates";
+import { songName } from "../domain/song";
 import { ACTION_MOVE_LABEL, ACTION_STATUS_LABEL, actionNext, canMoveAction, isActionStatus, type ActionStatus } from "../domain/minutes";
 import {
   convertToTask,
@@ -12,12 +13,13 @@ import {
   getMeeting,
   listActionItems,
   releaseOptions,
+  songOptions,
   setActionStatus,
   updateActionItem,
   type ActionFilter,
   type ActionItemView,
 } from "../db/minutes";
-import { getRelease } from "../db/production";
+import { getRelease, getSong } from "../db/production";
 import { listActiveUsers } from "../db/users";
 import { back, clip, dateOrNull, idParam, intOrNull, localPath, notFound, readForm, render, type Ctx } from "./helpers";
 import { Csrf, Due, Icon, PostButton } from "../views/ui";
@@ -132,7 +134,11 @@ app.get("/action-items/:id", async (c) => {
   const csrf = c.get("csrf");
   const today = todayJst();
   const converted = a.task_id !== null;
-  const [users, releases] = await Promise.all([listActiveUsers(db), converted ? Promise.resolve([]) : releaseOptions(db)]);
+  const [users, releases, songs] = await Promise.all([
+    listActiveUsers(db),
+    converted ? Promise.resolve([]) : releaseOptions(db),
+    converted ? Promise.resolve([]) : songOptions(db),
+  ]);
   const done = converted ? a.task_status === "done" : a.status !== "open";
   const here = `/action-items/${a.id}`;
   // いまの担当者が利用を止めていても、選択肢に残す
@@ -230,20 +236,27 @@ app.get("/action-items/:id", async (c) => {
                 <form method="post" action={`${here}/to-task`} class="filters">
                   <Csrf token={csrf} />
                   <label class="field" style="flex:1;min-width:200px">
-                    <span>作品</span>
-                    <select name="release_id" required>
+                    <span>作品と楽曲</span>
+                    <select name="target" required>
                       {releases.map((r) => (
-                        <option value={String(r.id)}>{r.title}</option>
+                        <optgroup label={r.title}>
+                          <option value={`r:${r.id}`}>{r.title}(作品全体)</option>
+                          {songs
+                            .filter((s) => s.release_id === r.id)
+                            .map((s) => (
+                              <option value={`s:${s.id}`}>{s.name}</option>
+                            ))}
+                        </optgroup>
                       ))}
                     </select>
                   </label>
                   <button type="submit" class="btn">
                     <Icon name="plus" />
-                    作品タスクにする
+                    タスクにする
                   </button>
                 </form>
               )}
-              <p class="sub small">内容・担当者・期限を引き継いで、作品タスクを作ります。期限は手で決めた締切として入ります。</p>
+              <p class="sub small">内容・担当者・期限を引き継いで、作品タスクか、選んだ楽曲の楽曲タスクを作ります。期限は手で決めた締切として入ります。</p>
             </section>
           ) : null}
         </>
@@ -294,11 +307,14 @@ app.post("/action-items/:id/to-task", async (c) => {
   const here = `/action-items/${a.id}`;
   if (a.task_id !== null) return back(c, here, "error", "すでにタスクにしています。");
   if (a.status !== "open") return back(c, here, "error", "未完了のものだけをタスクにできます。");
-  const rid = intOrNull((await readForm(c)).get("release_id"));
+  // 値は「r:作品の ID」か「s:楽曲の ID」
+  const m = /^([rs]):(\d+)$/.exec((await readForm(c)).get("target"));
+  const song = m?.[1] === "s" ? await getSong(db, Number(m[2])) : null;
+  const rid = m?.[1] === "r" ? Number(m[2]) : (song?.release_id ?? null);
   const r = rid === null ? null : await getRelease(db, rid);
-  if (!r) return back(c, here, "error", "作品を選んでください。");
-  const tid = await convertToTask(db, c.get("user").id, a, r);
-  return back(c, `/tasks/${tid}`, "ok", `「${r.title}」の作品タスクにしました。`);
+  if (!r) return back(c, here, "error", "作品か楽曲を選んでください。");
+  const tid = await convertToTask(db, c.get("user").id, a, r, song);
+  return back(c, `/tasks/${tid}`, "ok", song ? `「${songName(song.title)}」の楽曲タスクにしました。` : `「${r.title}」の作品タスクにしました。`);
 });
 
 app.post("/action-items/:id/delete", async (c) => {

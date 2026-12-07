@@ -375,7 +375,13 @@ const TASK_VIEW_SQL = `SELECT t.*, r.title AS release_title, CASE WHEN s.id IS N
 
 /** 画面とログで使うタスクの呼び名 */
 export function taskLabel(t: Pick<TaskView, "title" | "song_title" | "step_name">): string {
-  return t.step_name ? `${t.song_title ?? ""} / ${t.step_name}` : t.title;
+  if (t.step_name) return `${t.song_title ?? ""} / ${t.step_name}`;
+  return t.song_title ? `${t.song_title} / ${t.title}` : t.title;
+}
+
+/** 名前を付けて作るタスク(作品タスクと楽曲タスク)か。楽曲 × 工程のタスクは工程から決まる */
+export function isNamedTask(t: Pick<TaskView, "step_id">): boolean {
+  return t.step_id === null;
 }
 
 export async function getTaskView(db: D1Database, id: number): Promise<TaskView | null> {
@@ -428,22 +434,25 @@ export async function listTasks(db: D1Database, f: TaskFilter): Promise<TaskView
   return results;
 }
 
+/** 作品タスクを足す。song を渡すと、その楽曲の楽曲タスク(工程のないタスク)にする */
 export async function addReleaseTask(
   db: D1Database,
   userId: number,
   r: Release,
   t: ReleaseTaskInput & { assignee_id: number | null },
+  song: Song | null = null,
 ) {
   const now = nowIso();
   const due = t.due_date ?? suggestReleaseTaskDate(r.submission_deadline, t.days_before_deadline);
+  const summary = song ? `「${r.title}」の楽曲「${songName(song.title)}」にタスク「${t.title}」を追加` : `「${r.title}」に作品タスク「${t.title}」を追加`;
   await db.batch([
     db
       .prepare(
-        `INSERT INTO tasks (release_id, title, assignee_id, due_date, due_date_manual, days_before_deadline, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (release_id, song_id, title, assignee_id, due_date, due_date_manual, days_before_deadline, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(r.id, t.title, t.assignee_id, due, t.due_date ? 1 : 0, t.days_before_deadline, now, userId, now, userId),
-    auditStmt(db, { userId, entityType: "task", entityId: lastIdOf("tasks"), action: "create", summary: `「${r.title}」に作品タスク「${t.title}」を追加`, at: now }),
+      .bind(r.id, song?.id ?? null, t.title, t.assignee_id, due, t.due_date ? 1 : 0, t.days_before_deadline, now, userId, now, userId),
+    auditStmt(db, { userId, entityType: "task", entityId: lastIdOf("tasks"), action: "create", summary, at: now }),
   ]);
 }
 
@@ -492,7 +501,7 @@ export async function deleteTask(db: D1Database, userId: number, t: TaskView) {
   const now = nowIso();
   await db.batch([
     db.prepare("UPDATE tasks SET deleted_at = ?, deleted_by = ? WHERE id = ?").bind(now, userId, t.id),
-    auditStmt(db, { userId, entityType: "task", entityId: t.id, action: "delete", summary: `作品タスク「${taskLabel(t)}」を削除`, at: now }),
+    auditStmt(db, { userId, entityType: "task", entityId: t.id, action: "delete", summary: `タスク「${taskLabel(t)}」を削除`, at: now }),
   ]);
 }
 

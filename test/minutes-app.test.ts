@@ -167,7 +167,7 @@ describe("アクションアイテム", () => {
 
   it("タスクにすると、期限を手で決めた締切として作品タスクを作り、状態はタスクに従う", async () => {
     const { member, memberId, releaseId, id } = await setup();
-    const res = await post(member, `/action-items/${id}/to-task`, { release_id: String(releaseId) });
+    const res = await post(member, `/action-items/${id}/to-task`, { target: `r:${releaseId}` });
     const taskId = idFrom(res);
     expect(res.headers.get("location")).toBe(`/tasks/${taskId}`);
     expect(one("SELECT release_id, song_id, title, assignee_id, due_date, due_date_manual FROM tasks WHERE id = ?", taskId)).toEqual({
@@ -180,7 +180,7 @@ describe("アクションアイテム", () => {
     });
     expect(one<{ task_id: number }>("SELECT task_id FROM action_items WHERE id = ?", id).task_id).toBe(taskId);
     // 2回目は作らない。状態はここでは変えられない
-    await post(member, `/action-items/${id}/to-task`, { release_id: String(releaseId) });
+    await post(member, `/action-items/${id}/to-task`, { target: `r:${releaseId}` });
     expect(count("SELECT * FROM tasks WHERE song_id IS NULL")).toBe(1);
     await post(member, `/action-items/${id}/status`, { status: "done" });
     expect(one<{ status: string }>("SELECT status FROM action_items WHERE id = ?", id).status).toBe("open");
@@ -189,4 +189,13 @@ describe("アクションアイテム", () => {
     expect(await (await get(member, "/action-items?who=all&status=open")).text()).not.toContain("告知文を書く");
     expect(await (await get(member, "/action-items?who=all&status=done")).text()).toContain("告知文を書く");
   });
+
+  it("楽曲を選ぶと、その楽曲の楽曲タスクになる", async () => {
+    const { member, releaseId, id } = await setup();
+    await post(member, `/releases/${releaseId}/songs`, { title: "曲1" });
+    const song = one<{ id: number }>("SELECT id FROM songs");
+    const taskId = idFrom(await post(member, `/action-items/${id}/to-task`, { target: `s:${song.id}` }));
+    expect(one("SELECT release_id, song_id, step_id FROM tasks WHERE id = ?", taskId)).toEqual({ release_id: releaseId, song_id: song.id, step_id: null });
+  });
 });
+

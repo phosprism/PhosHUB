@@ -105,3 +105,16 @@ export async function adminOnly(c: Ctx, next: Next) {
 export function localPath(v: string, fallback: string): string {
   return /^\/(?!\/)[A-Za-z0-9\-/?=&_.%]*$/.test(v) ? v : fallback;
 }
+
+/** 入稿締切の何日前か。空欄は null、0〜365 の整数でなければ "invalid" */
+export function daysOrNull(v: string): number | null | "invalid" {
+  if (v === "") return null;
+  const n = intOrNull(v);
+  return n === null || n > 365 ? "invalid" : n;
+}
+
+/** 手で決める締切日。空欄は null、形式の誤りは "invalid" */
+export function fixedDate(v: string): string | null | "invalid" {
+  if (v === "") return null;
+  return dateOrNull(v) ?? "invalid";
+}

@@ -11,7 +11,8 @@ import {
 } from "../domain/minutes";
 import type { TaskStatus } from "../domain/status";
 import { auditStmt, diff, lastIdOf } from "../services/audit";
-import type { Release } from "./types";
+import type { Release, Song } from "./types";
+import { songName, songNameSql } from "../domain/song";
 
 const NAME = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL WHEN ${alias}.circle_name != '' THEN ${alias}.circle_name ELSE ${alias}.display_name END`;
 
@@ -468,10 +469,10 @@ export async function setActionStatus(db: D1Database, userId: number, before: Ac
 }
 
 /**
- * タスクに変換する。内容・担当者・期限を引き継いだ作品タスクを作り、task_id を入れる。
+ * タスクに変換する。内容・担当者・期限を引き継いだ作品タスク(song があれば楽曲タスク)を作り、task_id を入れる。
  * 期限は手で決めた締切として入れる(締切の見直しで変わらないように)
  */
-export async function convertToTask(db: D1Database, userId: number, a: ActionItemView, r: Release): Promise<number> {
+export async function convertToTask(db: D1Database, userId: number, a: ActionItemView, r: Release, song: Song | null = null): Promise<number> {
   const now = nowIso();
   const tid = lastIdOf("tasks");
   const title = a.content.length > 100 ? `${a.content.slice(0, 99)}…` : a.content;
@@ -479,12 +480,14 @@ export async function convertToTask(db: D1Database, userId: number, a: ActionIte
   const res = await db.batch([
     db
       .prepare(
-        `INSERT INTO tasks (release_id, title, assignee_id, due_date, due_date_manual, memo, created_at, created_by, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (release_id, song_id, title, assignee_id, due_date, due_date_manual, memo, created_at, created_by, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(r.id, title, a.assignee_id, a.due_date, a.due_date ? 1 : 0, memo, now, userId, now, userId),
+      .bind(r.id, song?.id ?? null, title, a.assignee_id, a.due_date, a.due_date ? 1 : 0, memo, now, userId, now, userId),
     db.prepare(`UPDATE action_items SET task_id = ${tid.sql}, updated_at = ?, updated_by = ? WHERE id = ?`).bind(now, userId, a.id),
-    auditStmt(db, { userId, entityType: "task", entityId: tid, action: "create", summary: `「${r.title}」に作品タスク「${title}」を追加(アクションアイテムから)`, at: now }),
+    auditStmt(db, { userId, entityType: "task", entityId: tid, action: "create", summary: song
+        ? `「${r.title}」の楽曲「${songName(song.title)}」にタスク「${title}」を追加(アクションアイテムから)`
+        : `「${r.title}」に作品タスク「${title}」を追加(アクションアイテムから)`, at: now }),
     auditStmt(db, { userId, entityType: "action_item", entityId: a.id, action: "update", summary: `アクションアイテム「${a.content}」をタスクにした`, at: now }),
     db.prepare(`SELECT ${tid.sql} AS id`),
   ]);
@@ -504,5 +507,16 @@ export async function releaseOptions(db: D1Database): Promise<{ id: number; titl
   const { results } = await db
     .prepare("SELECT id, title, status FROM releases WHERE deleted_at IS NULL ORDER BY id DESC")
     .all<{ id: number; title: string; status: string }>();
+  return results;
+}
+
+/** タスクにするときに選べる楽曲。削除していない作品の、削除していない楽曲 */
+export async function songOptions(db: D1Database): Promise<{ id: number; release_id: number; name: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.release_id, ${songNameSql("s")} AS name FROM songs s JOIN releases r ON r.id = s.release_id AND r.deleted_at IS NULL
+       WHERE s.deleted_at IS NULL ORDER BY s.release_id, s.track_no IS NULL, s.track_no, s.id`,
+    )
+    .all<{ id: number; release_id: number; name: string }>();
   return results;
 }

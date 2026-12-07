@@ -6,7 +6,7 @@ import { songNameSql } from "../domain/song";
 export const TRASH_TYPES = ["release", "song", "step", "task", "vendor", "commission", "tool", "meeting", "decision", "action_item"] as const;
 export type TrashType = (typeof TRASH_TYPES)[number];
 
-export const TRASH_LABEL: Record<TrashType, string> = { release: "作品", song: "楽曲", step: "工程", task: "作品タスク", vendor: "取引先", commission: "外注依頼", tool: "ツール", meeting: "会議", decision: "決定事項", action_item: "アクションアイテム" };
+export const TRASH_LABEL: Record<TrashType, string> = { release: "作品", song: "楽曲", step: "工程", task: "タスク", vendor: "取引先", commission: "外注依頼", tool: "ツール", meeting: "会議", decision: "決定事項", action_item: "アクションアイテム" };
 
 export type TrashRow = { type: TrashType; id: number; name: string; parent: string; deleted_at: string; deleted_by_name: string | null };
 
@@ -20,9 +20,12 @@ const LIST_SQL: Record<TrashType, string> = {
     FROM songs x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
   step: `SELECT 'step' AS type, x.id, x.name AS name, r.title AS parent, x.deleted_at, ${BY}
     FROM release_steps x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
-  task: `SELECT 'task' AS type, x.id, x.title AS name, r.title AS parent, x.deleted_at, ${BY}
-    FROM tasks x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL LEFT JOIN users u ON u.id = x.deleted_by
-    WHERE x.deleted_at IS NOT NULL AND x.song_id IS NULL`,
+  // 名前を付けたタスク(作品タスクと楽曲タスク)だけ。楽曲が消えている楽曲タスクは、楽曲と一緒に戻す
+  task: `SELECT 'task' AS type, x.id, x.title AS name,
+      CASE WHEN s.id IS NULL THEN r.title ELSE r.title || ' / ' || ${songNameSql("s")} END AS parent, x.deleted_at, ${BY}
+    FROM tasks x JOIN releases r ON r.id = x.release_id AND r.deleted_at IS NULL
+    LEFT JOIN songs s ON s.id = x.song_id LEFT JOIN users u ON u.id = x.deleted_by
+    WHERE x.deleted_at IS NOT NULL AND x.step_id IS NULL AND (x.song_id IS NULL OR s.deleted_at IS NULL)`,
   vendor: `SELECT 'vendor' AS type, x.id, x.name AS name, '' AS parent, x.deleted_at, ${BY}
     FROM vendors x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.deleted_at IS NOT NULL`,
   commission: `SELECT 'commission' AS type, x.id, x.title AS name, v.name AS parent, x.deleted_at, ${BY}
@@ -85,11 +88,11 @@ export async function restore(db: D1Database, userId: number, row: TrashRow): Pr
       if (!song) return NOT_FOUND;
       await db.batch([
         db.prepare("UPDATE songs SET deleted_at = NULL, deleted_by = NULL WHERE id = ?").bind(id),
-        // 工程が消えているタスクは戻さない
+        // 工程が消えているタスクは戻さない。工程のない楽曲タスクは戻す
         db
           .prepare(
             `UPDATE tasks SET deleted_at = NULL, deleted_by = NULL WHERE song_id = ? AND deleted_at = ?
-             AND step_id IN (SELECT id FROM release_steps WHERE deleted_at IS NULL)`,
+             AND (step_id IS NULL OR step_id IN (SELECT id FROM release_steps WHERE deleted_at IS NULL))`,
           )
           .bind(id, at),
         db.prepare(FILL_TASKS).bind(now, userId, song.release_id),
@@ -115,7 +118,7 @@ export async function restore(db: D1Database, userId: number, row: TrashRow): Pr
       return null;
     }
     case "task":
-      await db.batch([db.prepare("UPDATE tasks SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND song_id IS NULL").bind(id), log("task", label)]);
+      await db.batch([db.prepare("UPDATE tasks SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND step_id IS NULL").bind(id), log("task", label)]);
       return null;
     case "vendor":
       await db.batch([db.prepare("UPDATE vendors SET deleted_at = NULL, deleted_by = NULL WHERE id = ?").bind(id), log("vendor", label)]);
