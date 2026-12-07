@@ -9,6 +9,8 @@
       e.preventDefault();
       return;
     }
+    // モーダルを閉じるだけのフォームは送信しないので、ボタンを止めない
+    if (form.method === "dialog") return;
     // 二重送信を防ぐ
     for (const b of form.querySelectorAll("button[type=submit]")) b.disabled = true;
   });
@@ -17,6 +19,21 @@
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el instanceof HTMLSelectElement && el.form && el.form.hasAttribute("data-autosubmit")) el.form.requestSubmit();
+  });
+
+  // data-dialog のリンクは、その dialog をモーダルで開く。dialog が使えなければリンク先へ移る
+  document.addEventListener("click", (e) => {
+    const opener = e.target instanceof Element ? e.target.closest("[data-dialog]") : null;
+    if (!opener) return;
+    const dialog = document.getElementById(opener.getAttribute("data-dialog") || "");
+    if (!(dialog instanceof HTMLDialogElement) || typeof dialog.showModal !== "function") return;
+    e.preventDefault();
+    dialog.showModal();
+  });
+
+  // モーダルの外側(背景)を押したら閉じる
+  document.addEventListener("click", (e) => {
+    if (e.target instanceof HTMLDialogElement && e.target.open) e.target.close();
   });
 
   // data-add-row のボタンは、data-template の行を複製して足す

@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { listNotifications, readAllNotifications, readNotification } from "../db/notifications";
-import { back, idParam, localPath, notFound, render } from "./helpers";
+import { back, idParam, localPath, notFound, readForm, render } from "./helpers";
 import { NotificationList } from "../views/notifications";
 import { PostButton } from "../views/ui";
 
@@ -35,8 +35,10 @@ app.get("/notifications", async (c) => {
 });
 
 app.post("/notifications/read-all", async (c) => {
+  // モーダルから送ったときは、開いていた画面に戻す
+  const next = localPath((await readForm(c)).get("next"), "/notifications");
   await readAllNotifications(c.env.DB, c.get("user").id);
-  return back(c, "/notifications", "ok", "すべて既読にしました。");
+  return back(c, next, "ok", "すべて既読にしました。");
 });
 
 app.post("/notifications/:id/read", async (c) => {

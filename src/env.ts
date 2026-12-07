@@ -1,4 +1,5 @@
 import type { Role } from "./domain/perm";
+import type { Notification } from "./db/notifications";
 
 export type Env = {
   DB: D1Database;
@@ -39,6 +40,8 @@ export type AppEnv = {
     flash: Flash | null;
     /** 未読のお知らせの数。画面の枠に出す */
     unread: number;
+    /** ベルから開くモーダルに出すお知らせ(未読を先に、新しい順) */
+    notes: Notification[];
   };
 };
 

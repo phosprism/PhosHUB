@@ -146,6 +146,25 @@ describe("お知らせの画面", () => {
     await post(member, "/notifications/read-all", {});
     expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL").n).toBe(0);
   });
+
+  it("どの画面にもベルから開くモーダルがあり、自分の通知だけを出す", async () => {
+    const { admin, member, memberId, releaseId } = await setup();
+    await post(admin, `/releases/${releaseId}/tasks`, { title: "ジャケット", assignee_id: String(memberId) });
+    const page = await (await get(member, "/releases")).text();
+    expect(page).toContain('data-dialog="notes-dialog"');
+    expect(page).toContain('<dialog id="notes-dialog"');
+    expect(page).toContain("タスク「ジャケット」の担当になりました");
+    expect(await (await get(admin, "/releases")).text()).not.toContain("タスク「ジャケット」の担当になりました");
+  });
+
+  it("モーダルからすべて既読にしたら、開いていた画面に戻る。外のURLには戻さない", async () => {
+    const { admin, member, memberId, releaseId } = await setup();
+    await post(admin, `/releases/${releaseId}/tasks`, { title: "a", assignee_id: String(memberId) });
+    const res = await post(member, "/notifications/read-all", { next: "/releases" });
+    expect(res.headers.get("location")).toBe("/releases");
+    const evil = await post(member, "/notifications/read-all", { next: "//evil.example" });
+    expect(evil.headers.get("location")).toBe("/notifications");
+  });
 });
 
 describe("ホーム", () => {

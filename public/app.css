@@ -258,7 +258,7 @@ dl.props dd { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }
 
 /* ホーム、その他、履歴まわり */
@@ -333,6 +333,22 @@ fieldset.field > legend { padding: 0; margin-bottom: 6px; font-size: 13px; color
   position: absolute; top: 0; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
   background: var(--danger); color: #fff; font: 500 11px/16px var(--mono); text-align: center;
 }
+/* モーダル */
+.modal {
+  width: min(480px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 64px));
+  padding: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+.modal[open] { display: flex; flex-direction: column; animation: modal-in 160ms var(--ease); }
+.modal::backdrop { background: rgba(23, 23, 23, 0.32); }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 16px 12px 16px 20px; border-bottom: 1px solid var(--line); }
+.modal-head .grow { flex: 1; min-width: 0; }
+.modal-head .meta { font-size: 13px; color: var(--text-2); }
+.modal-body { flex: 1; min-height: 0; overflow-y: auto; }
+.modal-foot { padding: 12px 20px; border-top: 1px solid var(--line); font-size: 13px; }
+.btn-icon { width: 32px; padding: 0; }
+body:has(.modal[open]) { overflow: hidden; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px); } }
 .note, .list-item.note { gap: 12px; flex-wrap: nowrap; align-items: flex-start; }
 .note-foot { margin-top: 12px; }
 .note-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex: none; background: transparent; }

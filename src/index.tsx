@@ -33,9 +33,12 @@ import meetings from "./routes/meetings";
 import decisions from "./routes/decisions";
 import actionItems from "./routes/actionItems";
 import notifications from "./routes/notifications";
-import { unreadCount } from "./db/notifications";
+import { listNotifications, unreadCount } from "./db/notifications";
 import { runDueNotifications } from "./services/notify";
 
+
+/** ベルから開くモーダルに出すお知らせの件数。全部は /notifications で見る */
+const NOTES_IN_MODAL = 20;
 const app = new Hono<AppEnv>();
 
 function issuerOrigin(c: Context<AppEnv>) {
@@ -254,8 +257,15 @@ app.use("*", async (c, next) => {
     deleteCookie(c, "flash", { path: "/" });
   }
   c.set("flash", f);
-  // 画面の枠に未読の数を出す。POST はリダイレクトするだけなので数えない
-  c.set("unread", c.req.method === "GET" ? await unreadCount(c.env.DB, user.id) : 0);
+  // 画面の枠に未読の数と、ベルから開くモーダルの中身を出す。POST はリダイレクトするだけなので読まない
+  if (c.req.method === "GET") {
+    const [unread, notes] = await Promise.all([unreadCount(c.env.DB, user.id), listNotifications(c.env.DB, user.id, { limit: NOTES_IN_MODAL })]);
+    c.set("unread", unread);
+    c.set("notes", notes);
+  } else {
+    c.set("unread", 0);
+    c.set("notes", []);
+  }
   await next();
 });
 

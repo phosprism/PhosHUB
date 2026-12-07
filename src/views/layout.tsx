@@ -2,8 +2,10 @@ import type { Child } from "hono/jsx";
 import type { Flash, User } from "../env";
 import { nameOf } from "../env";
 import { Csrf, Icon } from "./ui";
+import type { Notification } from "../db/notifications";
+import { NotificationList } from "./notifications";
 
-export const ASSET_VERSION = "8";
+export const ASSET_VERSION = "9";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+JP:wght@400;500&display=swap";
 
@@ -51,21 +53,64 @@ export type PageProps = {
   csrf: string;
   flash: Flash | null;
   unread: number;
+  notes: Notification[];
   children: Child;
 };
 
-/** お知らせへの入口。未読があれば数を添える */
+/** お知らせのボタン。未読があれば数を添える。押すとモーダルを開き、JS がなければ /notifications へ移る */
 function Bell({ unread, path }: { unread: number; path: string }) {
   const label = unread > 0 ? `お知らせ(未読 ${unread}件)` : "お知らせ";
   return (
-    <a class="bell" href="/notifications" aria-label={label} title={label} aria-current={path === "/notifications" ? "page" : undefined}>
+    <a
+      class="bell"
+      href="/notifications"
+      data-dialog="notes-dialog"
+      aria-haspopup="dialog"
+      aria-label={label}
+      title={label}
+      aria-current={path === "/notifications" ? "page" : undefined}
+    >
       <Icon name="bell" />
       {unread > 0 ? <span class="bell-count">{unread > 99 ? "99+" : unread}</span> : null}
     </a>
   );
 }
 
-export function Page({ title, path, user, admin, csrf, flash, unread, children }: PageProps) {
+/** ベルから開くお知らせのモーダル。既読にする操作は通常のフォームで送る */
+function NotesDialog({ notes, unread, csrf, path }: { notes: Notification[]; unread: number; csrf: string; path: string }) {
+  return (
+    <dialog id="notes-dialog" class="modal" aria-labelledby="notes-dialog-title">
+      <div class="modal-head">
+        <div class="grow">
+          <h2 id="notes-dialog-title">お知らせ</h2>
+          <div class="meta">{unread > 0 ? `未読 ${unread}件` : "未読はありません"}</div>
+        </div>
+        {unread > 0 ? (
+          <form method="post" action="/notifications/read-all" class="inline">
+            <Csrf token={csrf} />
+            <input type="hidden" name="next" value={path} />
+            <button type="submit" class="btn btn-sm">
+              すべて既読にする
+            </button>
+          </form>
+        ) : null}
+        <form method="dialog" class="inline">
+          <button type="submit" class="btn btn-ghost btn-sm btn-icon" aria-label="閉じる" title="閉じる" autofocus>
+            <Icon name="x" />
+          </button>
+        </form>
+      </div>
+      <div class="modal-body">
+        <NotificationList list={notes} csrf={csrf} empty="お知らせはまだありません。" />
+      </div>
+      <div class="modal-foot">
+        <a href="/notifications">すべてのお知らせを見る</a>
+      </div>
+    </dialog>
+  );
+}
+
+export function Page({ title, path, user, admin, csrf, flash, unread, notes, children }: PageProps) {
   const main: NavItem[] = [
     { href: "/", label: "ホーム", icon: "home" },
     { href: "/tasks", label: "タスク", icon: "tasks" },
@@ -152,6 +197,7 @@ export function Page({ title, path, user, admin, csrf, flash, unread, children }
             ))}
           </nav>
         </div>
+        <NotesDialog notes={notes} unread={unread} csrf={csrf} path={path} />
       </body>
     </html>
   );
