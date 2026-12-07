@@ -107,3 +107,9 @@ INSERT INTO action_items (content, assignee_id, due_date, status, meeting_id, de
 -- 楽曲タスク(工程のない、楽曲に付くタスク)
 INSERT INTO tasks (release_id, song_id, title, assignee_id, due_date, days_before_deadline, status, created_at, updated_at) VALUES
   (1, 1, '歌詞カードの原稿', 3, '2027-02-13', 7, 'todo', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+
+-- フェーズ4: お知らせ(ふだんは操作と毎朝の cron で作られる)
+INSERT INTO notifications (user_id, kind, title, link, dedupe_key, created_at, read_at) VALUES
+  (1, 'assigned', 'アクションアイテム「次回の定例の日程を決める」の担当になりました', '/action-items/4', NULL, '2026-12-04T03:00:00Z', NULL),
+  (1, 'overdue', '「仮題3 / 作曲・編曲」の締切(12/1(火))を過ぎています', '/tasks/9', 'overdue:task:9:2026-12-01', '2026-12-05T00:07:00Z', NULL),
+  (1, 'delivered', '外注依頼「ボーカル録り」が納品されました', '/commissions/2', NULL, '2026-12-01T05:00:00Z', '2026-12-01T06:00:00Z');

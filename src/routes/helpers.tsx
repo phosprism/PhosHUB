@@ -69,7 +69,7 @@ export function clip(v: string, max: number): string {
 /** 共通の枠で画面を返す */
 export function render(c: Ctx, title: string, body: Child, status: 200 | 400 | 403 | 404 = 200) {
   return c.html(
-    <Page title={title} path={new URL(c.req.url).pathname} user={c.get("user")} admin={c.get("admin")} csrf={c.get("csrf")} flash={c.get("flash")}>
+    <Page title={title} path={new URL(c.req.url).pathname} user={c.get("user")} admin={c.get("admin")} csrf={c.get("csrf")} flash={c.get("flash")} unread={c.get("unread") ?? 0}>
       {body}
     </Page>,
     status,

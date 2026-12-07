@@ -4,6 +4,8 @@ import { COMMISSION_DUE_STATUSES, COMMISSION_STATUS_LABEL, type CommissionStatus
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Commission, CommissionView } from "./types";
 import { songNameSql } from "../domain/song";
+import { assignedNotification, deliveredNotification } from "../domain/notify";
+import { notifyStmts } from "../services/notify";
 
 const VIEW_SQL = `SELECT c.*, v.name AS vendor_name, r.title AS release_title, CASE WHEN s.id IS NULL THEN NULL ELSE ${songNameSql("s")} END AS song_title,
     CASE WHEN u.id IS NULL THEN NULL WHEN u.circle_name != '' THEN u.circle_name ELSE u.display_name END AS owner_name,
@@ -126,6 +128,7 @@ export async function createCommission(db: D1Database, userId: number, c: Commis
       .bind(c.vendor_id, c.release_id, c.song_id, c.title, c.description, c.owner_id, c.due_date, c.credit_text, c.secondary_use, c.rights_memo, c.deliverable_url, now, userId, now, userId),
     db.prepare(`INSERT INTO commission_payments (commission_id, updated_at, updated_by) VALUES (${id.sql}, ?, ?)`).bind(now, userId),
     auditStmt(db, { userId, entityType: "commission", entityId: id, action: "create", summary: `${vendorName} への依頼「${c.title}」を追加`, at: now }),
+    ...notifyStmts(db, [assignedNotification({ target: "commission", name: c.title, to: c.owner_id, from: null, actorId: userId })], { at: now, idSql: id.sql }),
     db.prepare(`SELECT ${id.sql} AS id`),
   ]);
   const last = res.at(-1) as D1Result<{ id: number }> | undefined;
@@ -161,6 +164,7 @@ export async function updateCommission(db: D1Database, userId: number, before: C
       )
       .bind(c.vendor_id, c.release_id, c.song_id, c.title, c.description, c.owner_id, c.due_date, c.credit_text, c.secondary_use, c.rights_memo, c.deliverable_url, now, userId, before.id),
     auditStmt(db, { userId, entityType: "commission", entityId: before.id, action: "update", summary: `依頼「${c.title}」を変更`, changes, at: now }),
+    ...notifyStmts(db, [assignedNotification({ target: "commission", name: c.title, to: c.owner_id, from: before.owner_id, actorId: userId })], { at: now, id: before.id }),
   ]);
 }
 
@@ -224,6 +228,11 @@ export async function setCommissionStatus(
       summary: `依頼「${before.title}」のステータスを${COMMISSION_STATUS_LABEL[before.status]}から${COMMISSION_STATUS_LABEL[to]}${verb}`,
       changes,
       at: now,
+    }),
+    // 納品済になったら窓口に知らせる(戻したときは出さない)
+    ...notifyStmts(db, [!opts.back && to === "delivered" ? deliveredNotification({ name: before.title, ownerId: before.owner_id, actorId: userId }) : null], {
+      at: now,
+      id: before.id,
     }),
   ]);
 }

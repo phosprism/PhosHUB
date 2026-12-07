@@ -8,6 +8,8 @@
   "assets": { "directory": "./public" },
   "routes": [{ "pattern": "hub.phosprism.com", "custom_domain": true }],
   "observability": { "enabled": true },
+  // 毎朝 9:07(日本時間)に締切の通知を作る。UTC で書く
+  "triggers": { "crons": ["7 0 * * *"] },
   "vars": {
     // シークレットは wrangler secret put で入れる(名前は .dev.vars.example)
     //   PHOSSSO_CLIENT_SECRET、SESSION_SECRET、ADMIN_DISCORD_IDS

@@ -13,6 +13,8 @@ import type { TaskStatus } from "../domain/status";
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Release, Song } from "./types";
 import { songName, songNameSql } from "../domain/song";
+import { assignedNotification } from "../domain/notify";
+import { notifyStmts } from "../services/notify";
 
 const NAME = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL WHEN ${alias}.circle_name != '' THEN ${alias}.circle_name ELSE ${alias}.display_name END`;
 
@@ -443,6 +445,7 @@ export async function createActionItem(db: D1Database, userId: number, a: Action
       )
       .bind(a.content, a.assignee_id, a.due_date, a.meeting_id, a.decision_id, now, userId, now, userId),
     auditStmt(db, { userId, entityType: "action_item", entityId: id, action: "create", summary: `アクションアイテム「${a.content}」を追加`, at: now }),
+    ...notifyStmts(db, [assignedNotification({ target: "action_item", name: a.content, to: a.assignee_id, from: null, actorId: userId })], { at: now, idSql: id.sql }),
     db.prepare(`SELECT ${id.sql} AS id`),
   ]);
   return lastId(res, "アクションアイテム");
@@ -457,6 +460,10 @@ export async function updateActionItem(db: D1Database, userId: number, before: A
       .prepare("UPDATE action_items SET content = ?, assignee_id = ?, due_date = ?, updated_at = ?, updated_by = ? WHERE id = ?")
       .bind(a.content, a.assignee_id, a.due_date, now, userId, before.id),
     auditStmt(db, { userId, entityType: "action_item", entityId: before.id, action: "update", summary: `アクションアイテム「${a.content}」を変更`, changes, at: now }),
+    ...notifyStmts(db, [assignedNotification({ target: "action_item", name: a.content, to: a.assignee_id, from: before.assignee_id, actorId: userId })], {
+      at: now,
+      id: before.id,
+    }),
   ]);
 }
 

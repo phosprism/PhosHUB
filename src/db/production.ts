@@ -5,6 +5,8 @@ import { RELEASE_STATUS_LABEL, TASK_STATUS_LABEL, type ReleaseStatus, type TaskS
 import { auditStmt, diff, lastIdOf } from "../services/audit";
 import type { Release, Song, SongCredit, SongOriginal, Step, Task, TaskView } from "./types";
 import { songName, songNameSql } from "../domain/song";
+import { assignedNotification } from "../domain/notify";
+import { notifyStmts } from "../services/notify";
 
 /* ---------- 作品 ---------- */
 
@@ -453,6 +455,10 @@ export async function addReleaseTask(
       )
       .bind(r.id, song?.id ?? null, t.title, t.assignee_id, due, t.due_date ? 1 : 0, t.days_before_deadline, now, userId, now, userId),
     auditStmt(db, { userId, entityType: "task", entityId: lastIdOf("tasks"), action: "create", summary, at: now }),
+    ...notifyStmts(db, [assignedNotification({ target: "task", name: song ? `${songName(song.title)} / ${t.title}` : t.title, to: t.assignee_id, from: null, actorId: userId })], {
+      at: now,
+      idSql: lastIdOf("tasks").sql,
+    }),
   ]);
 }
 
@@ -477,6 +483,11 @@ export async function updateTask(db: D1Database, userId: number, before: TaskVie
       )
       .bind(t.title, t.assignee_id, t.due_date, t.due_date_manual, t.days_before_deadline, t.memo, t.ref_url, now, userId, before.id),
     auditStmt(db, { userId, entityType: "task", entityId: before.id, action: "update", summary: `タスク「${taskLabel({ ...before, title: t.title })}」を変更`, changes, at: now }),
+    ...notifyStmts(
+      db,
+      [assignedNotification({ target: "task", name: taskLabel({ ...before, title: t.title }), to: t.assignee_id, from: before.assignee_id, actorId: userId })],
+      { at: now, id: before.id },
+    ),
   ]);
 }
 

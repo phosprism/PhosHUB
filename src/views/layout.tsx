@@ -3,7 +3,7 @@ import type { Flash, User } from "../env";
 import { nameOf } from "../env";
 import { Csrf, Icon } from "./ui";
 
-export const ASSET_VERSION = "7";
+export const ASSET_VERSION = "8";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+JP:wght@400;500&display=swap";
 
@@ -50,10 +50,22 @@ export type PageProps = {
   admin: boolean;
   csrf: string;
   flash: Flash | null;
+  unread: number;
   children: Child;
 };
 
-export function Page({ title, path, user, admin, csrf, flash, children }: PageProps) {
+/** お知らせへの入口。未読があれば数を添える */
+function Bell({ unread, path }: { unread: number; path: string }) {
+  const label = unread > 0 ? `お知らせ(未読 ${unread}件)` : "お知らせ";
+  return (
+    <a class="bell" href="/notifications" aria-label={label} title={label} aria-current={path === "/notifications" ? "page" : undefined}>
+      <Icon name="bell" />
+      {unread > 0 ? <span class="bell-count">{unread > 99 ? "99+" : unread}</span> : null}
+    </a>
+  );
+}
+
+export function Page({ title, path, user, admin, csrf, flash, unread, children }: PageProps) {
   const main: NavItem[] = [
     { href: "/", label: "ホーム", icon: "home" },
     { href: "/tasks", label: "タスク", icon: "tasks" },
@@ -70,7 +82,6 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
     { href: "/admin/audit", label: "操作ログ", icon: "history" },
     { href: "/admin/trash", label: "削除したデータ", icon: "trash" },
   ];
-  // スマホのタブバーは4つと「その他」まで。外注はその他から開く
   // スマホのタブは5つまで。会議・アクションアイテム・外注まわりは「その他」から開く
   const tabs: NavItem[] = [
     ...main.slice(0, 3),
@@ -83,7 +94,10 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
       <body>
         <div class="shell">
           <aside class="side">
-            <Brand />
+            <div class="side-head">
+              <Brand />
+              <Bell unread={unread} path={path} />
+            </div>
             <nav class="nav" aria-label="メイン">
               {main.map((n) => (
                 <a href={n.href} aria-current={isActive(n, path) ? "page" : undefined}>
@@ -118,9 +132,12 @@ export function Page({ title, path, user, admin, csrf, flash, children }: PagePr
           </aside>
           <header class="topbar">
             <Brand />
-            <a href="/me" aria-label="自分の設定">
-              {user.avatar_url ? <img class="avatar" src={user.avatar_url} alt="" width="28" height="28" /> : <span class="avatar" />}
-            </a>
+            <div class="topbar-right">
+              <Bell unread={unread} path={path} />
+              <a href="/me" aria-label="自分の設定">
+                {user.avatar_url ? <img class="avatar" src={user.avatar_url} alt="" width="28" height="28" /> : <span class="avatar" />}
+              </a>
+            </div>
           </header>
           <main class="main">
             {flash ? <div class={`flash flash-${flash.kind}`} role={flash.kind === "error" ? "alert" : "status"}>{flash.text}</div> : null}

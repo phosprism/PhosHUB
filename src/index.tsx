@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AppEnv, Flash, User } from "./env";
+import type { AppEnv, Env, Flash, User } from "./env";
 import { devAuthEnabled } from "./env";
 import {
   LOGIN_COOKIE,
@@ -32,6 +32,9 @@ import commissions from "./routes/commissions";
 import meetings from "./routes/meetings";
 import decisions from "./routes/decisions";
 import actionItems from "./routes/actionItems";
+import notifications from "./routes/notifications";
+import { unreadCount } from "./db/notifications";
+import { runDueNotifications } from "./services/notify";
 
 const app = new Hono<AppEnv>();
 
@@ -251,6 +254,8 @@ app.use("*", async (c, next) => {
     deleteCookie(c, "flash", { path: "/" });
   }
   c.set("flash", f);
+  // 画面の枠に未読の数を出す。POST はリダイレクトするだけなので数えない
+  c.set("unread", c.req.method === "GET" ? await unreadCount(c.env.DB, user.id) : 0);
   await next();
 });
 
@@ -265,6 +270,7 @@ app.route("/", commissions);
 app.route("/", meetings);
 app.route("/", decisions);
 app.route("/", actionItems);
+app.route("/", notifications);
 
 app.notFound((c) =>
   c.html(
@@ -290,4 +296,14 @@ app.onError((err, c) => {
   );
 });
 
-export default app;
+// 毎朝(日本時間 9:07)の cron で、締切が近いものと過ぎたものを知らせる(DESIGN.md 3.5、6 章)
+async function scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  ctx.waitUntil(
+    runDueNotifications(env.DB).then((n) => {
+      console.log(`締切の通知を ${n}件作った`);
+    }),
+  );
+}
+
+// テストは app.request を使うので、Hono の request もそのまま出す
+export default { fetch: app.fetch, request: app.request, scheduled };

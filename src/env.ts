@@ -37,6 +37,8 @@ export type AppEnv = {
     admin: boolean;
     csrf: string;
     flash: Flash | null;
+    /** 未読のお知らせの数。画面の枠に出す */
+    unread: number;
   };
 };
 
