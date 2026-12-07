@@ -5,7 +5,7 @@ import { Csrf, Icon } from "./ui";
 import type { Notification } from "../db/notifications";
 import { NotificationList } from "./notifications";
 
-export const ASSET_VERSION = "10";
+export const ASSET_VERSION = "11";
 
 const FONTS = "https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Roboto+Mono&display=swap";
 

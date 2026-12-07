@@ -147,7 +147,8 @@ p { margin: 0 0 12px; }
 /* 標準は outlined ボタン(small、40dp)。押すと角が丸から角張った形に変わる */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 40px; padding: 0 16px; border-radius: var(--r-full);
+  /* 丸は 9999px でなく高さの半分にする。押したときの跳ねる動きで角丸が行き過ぎても、負(四角)にならないため */
+  height: 40px; padding: 0 16px; border-radius: 20px;
   border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface-variant);
   font: 500 14px/20px var(--sans); letter-spacing: 0.1px; cursor: pointer; white-space: nowrap;
   transition: border-radius var(--spatial-fast), background-color var(--effects-default), box-shadow var(--effects-default);
@@ -166,10 +167,10 @@ p { margin: 0 0 12px; }
 .btn-ghost { border-color: transparent; color: var(--md-primary); }
 .btn-ghost:hover { background: color-mix(in srgb, var(--md-primary) 8%, transparent); }
 /* xsmall(32dp) */
-.btn-sm { height: 32px; padding: 0 16px; }
+.btn-sm { height: 32px; padding: 0 16px; border-radius: 16px; }
 .btn-sm:active { border-radius: var(--r-sm); }
 /* medium(56dp)。ログインの1か所だけ */
-.btn-sso { height: 56px; padding: 0 24px; font-size: 16px; line-height: 24px; }
+.btn-sso { height: 56px; padding: 0 24px; border-radius: 28px; font-size: 16px; line-height: 24px; }
 .btn-sso:active { border-radius: var(--r-md); }
 /* アイコンだけのボタン */
 .btn-icon { width: 40px; padding: 0; border-color: transparent; }
@@ -327,7 +328,7 @@ dl.props dd { margin: 0; }
   .tabbar a:hover .tab-indicator { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
   .tabbar a[aria-current="page"] { color: var(--md-on-surface); font-weight: 700; }
   .tabbar a[aria-current="page"] .tab-indicator { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-  .btn-sm { height: 40px; }
+  .btn-sm { height: 40px; border-radius: 20px; }
   .btn-sm.btn-icon { width: 40px; }
   h1 { font-size: 24px; line-height: 32px; }
   .page-head.hero h1 { font-size: 28px; line-height: 36px; }
@@ -443,7 +444,7 @@ fieldset.field > legend { padding: 0; margin-bottom: 8px; font-size: 12px; line-
 .topbar-right { display: flex; align-items: center; gap: 8px; }
 /* ベルは標準のアイコンボタン(40dp)。未読は large badge */
 .bell {
-  position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-full); color: var(--md-on-surface-variant);
+  position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 20px; color: var(--md-on-surface-variant);
   transition: border-radius var(--spatial-fast), background-color var(--effects-default);
 }
 .bell .icon { width: 24px; height: 24px; }
